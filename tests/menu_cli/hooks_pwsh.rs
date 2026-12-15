@@ -93,6 +93,28 @@ fn init_pwsh_native_menu_uses_structured_argument_completers_without_key_handler
 }
 
 #[test]
+fn only_powershell_rejects_mappings_that_differ_only_in_case() {
+    for (shell, flag) in [
+        ("pwsh", "--menu"),
+        ("pwsh", "--native-menu"),
+        ("bash", "--menu"),
+    ] {
+        let output = dx()
+            .args(["init", shell, flag])
+            .env("DX_MENU_COMMAND_MAPPINGS", "ls=path,LS=file")
+            .output()
+            .unwrap();
+        if shell == "pwsh" {
+            assert!(!output.status.success());
+            assert!(output.stdout.is_empty());
+            assert!(String::from_utf8_lossy(&output.stderr).contains("duplicate mapping"));
+        } else {
+            assert!(output.status.success());
+        }
+    }
+}
+
+#[test]
 fn init_pwsh_native_menu_rejects_invalid_mappings() {
     let output = dx()
         .args(["init", "pwsh", "--native-menu"])

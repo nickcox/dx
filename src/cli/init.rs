@@ -33,7 +33,7 @@ pub fn run_init(
     let mappings = if menu_mode == InitMenuMode::Disabled {
         Vec::new()
     } else {
-        menu_command_mappings(config.menu.command_mappings.as_deref())?
+        menu_command_mappings(config.menu.command_mappings.as_deref(), shell)?
     };
 
     let pwsh_menu_key = if menu_mode == InitMenuMode::Tui && shell == Shell::Pwsh {
@@ -77,18 +77,23 @@ fn load_config_leniently() -> AppConfig {
 /// The environment wins, and a bad value there is an error the user can fix
 /// immediately. A bad value in the config file is only a warning, for the same
 /// reason `load_config_leniently` exists.
-fn menu_command_mappings(from_file: Option<&str>) -> Result<Vec<MenuCommandMapping>, CliError> {
+fn menu_command_mappings(
+    from_file: Option<&str>,
+    shell: Shell,
+) -> Result<Vec<MenuCommandMapping>, CliError> {
     if let Ok(raw) = std::env::var("DX_MENU_COMMAND_MAPPINGS") {
-        return Ok(parse_menu_command_mappings(&raw)?);
+        return Ok(parse_menu_command_mappings(&raw, shell)?);
     }
 
     let Some(raw) = from_file else {
         return Ok(Vec::new());
     };
-    Ok(parse_menu_command_mappings(raw).unwrap_or_else(|error| {
-        eprintln!("dx init: warning: ignoring menu.command_mappings: {error}");
-        Vec::new()
-    }))
+    Ok(
+        parse_menu_command_mappings(raw, shell).unwrap_or_else(|error| {
+            eprintln!("dx init: warning: ignoring menu.command_mappings: {error}");
+            Vec::new()
+        }),
+    )
 }
 
 fn pwsh_menu_key(from_file: Option<&str>) -> Result<String, CliError> {

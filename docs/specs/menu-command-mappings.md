@@ -6,7 +6,7 @@ How to enable filesystem completion for other commands.
 
 For example, set `DX_MENU_COMMAND_MAPPINGS` to `ls=path,cat=file,open=directory`. Separate pairs with commas. Start command names with an ASCII letter, digit or underscore. Later characters may also include `-` and `.`. Modes ignore case. Unsafe names, unknown modes and empty entries such as the trailing comma in `ls=path,` are errors. An entirely empty value registers nothing.
 
-**Possible inconsistency:** dx rejects duplicate command names but distinguishes case, so it accepts `ls=path,LS=file`. PowerShell treats those names as identical and silently keeps the last mode, `file`.
+Duplicate command names are invalid. PowerShell ignores case, so `ls=path,LS=file` counts as a duplicate in both PowerShell menus. Bash, Zsh and Fish treat those names as distinct.
 
 ## When changes apply
 

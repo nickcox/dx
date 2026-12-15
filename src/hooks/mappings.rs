@@ -8,6 +8,7 @@ use clap::ValueEnum;
 use thiserror::Error;
 
 use crate::complete::filesystem::FilesystemCompletionKind;
+use crate::shell::Shell;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MenuCommandMapping {
@@ -70,6 +71,7 @@ pub enum MenuCommandMappingError {
 
 pub fn parse_menu_command_mappings(
     raw: &str,
+    shell: Shell,
 ) -> Result<Vec<MenuCommandMapping>, MenuCommandMappingError> {
     let trimmed = raw.trim();
     if trimmed.is_empty() {
@@ -108,7 +110,14 @@ pub fn parse_menu_command_mappings(
             });
         };
 
-        if !seen.insert(command.clone()) {
+        // PowerShell command lookup ignores case. Preserve the original
+        // spelling for the script, but reject collisions before emitting it.
+        let key = if shell == Shell::Pwsh {
+            command.as_str().to_ascii_lowercase()
+        } else {
+            command.to_string()
+        };
+        if !seen.insert(key) {
             return Err(MenuCommandMappingError::DuplicateCommand(
                 command.to_string(),
             ));
@@ -122,11 +131,13 @@ pub fn parse_menu_command_mappings(
 
 #[cfg(test)]
 mod tests {
-    use super::{FilesystemCompletionKind, MenuCommandMappingError, parse_menu_command_mappings};
+    use super::{
+        FilesystemCompletionKind, MenuCommandMappingError, Shell, parse_menu_command_mappings,
+    };
 
     #[test]
     fn parses_valid_menu_mappings() {
-        let parsed = parse_menu_command_mappings("ls=path, open=directory , cat=file")
+        let parsed = parse_menu_command_mappings("ls=path, open=directory , cat=file", Shell::Bash)
             .expect("mappings should parse");
 
         let values = parsed
@@ -146,7 +157,7 @@ mod tests {
     #[test]
     fn empty_raw_value_means_no_mappings() {
         assert!(
-            parse_menu_command_mappings("   ")
+            parse_menu_command_mappings("   ", Shell::Bash)
                 .expect("empty mappings should be valid")
                 .is_empty()
         );
@@ -154,7 +165,8 @@ mod tests {
 
     #[test]
     fn missing_equals_is_invalid() {
-        let err = parse_menu_command_mappings("ls=path,badentry").expect_err("must fail");
+        let err =
+            parse_menu_command_mappings("ls=path,badentry", Shell::Bash).expect_err("must fail");
         assert_eq!(
             err,
             MenuCommandMappingError::InvalidEntry("badentry".to_string())
@@ -163,7 +175,7 @@ mod tests {
 
     #[test]
     fn empty_command_is_invalid() {
-        let err = parse_menu_command_mappings("=path").expect_err("must fail");
+        let err = parse_menu_command_mappings("=path", Shell::Bash).expect_err("must fail");
         assert_eq!(
             err,
             MenuCommandMappingError::EmptyCommand("=path".to_string())
@@ -190,7 +202,8 @@ mod tests {
 
         for command in unsafe_commands {
             let entry = format!("{command}=path");
-            let err = parse_menu_command_mappings(&entry).expect_err("command must fail");
+            let err =
+                parse_menu_command_mappings(&entry, Shell::Bash).expect_err("command must fail");
             assert_eq!(
                 err,
                 MenuCommandMappingError::InvalidCommand {
@@ -206,6 +219,7 @@ mod tests {
     fn accepts_conservative_cross_shell_command_names() {
         let parsed = parse_menu_command_mappings(
             "ls=path,Get-ChildItem=directory,git.status=file,_private=path,7z=path",
+            Shell::Pwsh,
         )
         .expect("safe commands should parse");
 
@@ -220,7 +234,7 @@ mod tests {
 
     #[test]
     fn unknown_mode_is_invalid() {
-        let err = parse_menu_command_mappings("ls=unknown").expect_err("must fail");
+        let err = parse_menu_command_mappings("ls=unknown", Shell::Bash).expect_err("must fail");
         assert_eq!(
             err,
             MenuCommandMappingError::InvalidMode {
@@ -232,7 +246,8 @@ mod tests {
 
     #[test]
     fn duplicate_command_is_invalid() {
-        let err = parse_menu_command_mappings("ls=path,ls=file").expect_err("must fail");
+        let err =
+            parse_menu_command_mappings("ls=path,ls=file", Shell::Bash).expect_err("must fail");
         assert_eq!(
             err,
             MenuCommandMappingError::DuplicateCommand("ls".to_string())

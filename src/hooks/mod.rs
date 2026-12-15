@@ -354,8 +354,8 @@ mod tests {
 
     #[test]
     fn pwsh_menu_mapping_precedence_prefers_explicit_over_derived() {
-        let mappings =
-            parse_menu_command_mappings("Get-ChildItem=path,gci=file").expect("valid mappings");
+        let mappings = parse_menu_command_mappings("Get-ChildItem=path,gci=file", Shell::Pwsh)
+            .expect("valid mappings");
         let pwsh = generate(Shell::Pwsh, &menu_options(mappings.clone(), "Tab"));
 
         assert!(pwsh.contains("$dxMappingSeeds = @('Get-ChildItem=path', 'gci=file')"));
