@@ -120,7 +120,7 @@ pub fn select(request: MenuRequest<'_>, options: &MenuOptions) -> Option<MenuRes
 }
 
 pub(super) fn select_with_terminal_ops(
-    request: MenuRequest<'_>,
+    mut request: MenuRequest<'_>,
     options: &MenuOptions,
     terminal_ops: &dyn TerminalOps,
 ) -> Option<MenuResult> {
@@ -132,14 +132,8 @@ pub(super) fn select_with_terminal_ops(
         });
     }
 
-    if request.candidates.paths.len() == 1 && !request.candidates.has_more {
-        return Some(MenuResult::Selected {
-            value: request.candidates.paths.into_iter().next()?,
-            filter_query: request.query.to_string(),
-            changed_query: false,
-            terminal: crate::menu::action::TerminalState::Clean,
-            geometry: None,
-        });
+    if let Some(result) = request.take_single_match() {
+        return Some(result);
     }
 
     let (cols, rows) = terminal_ops.size().ok()?;

@@ -30,11 +30,11 @@ Use [completion](completions.md) order, with `./` for an empty `cd` query. The R
 
 ## One result
 
-On Unix, one initial result with no hidden matches can return `replace` without opening a terminal. `terminal: clean` means no prompt redraw or geometry is needed.
+On every platform, one initial result with no hidden matches can return `replace` without opening a terminal. `terminal: clean` means no prompt redraw or geometry is needed.
 
 ## Unavailable interaction
 
-Unix setup, draw or input failure gives `{"action":"noop"}` with status 0. Diagnostics are normally silent; `DX_MENU_DEBUG` enables tracing. **Possible bug:** non-Unix builds return `cancel` for a non-empty selection request, even for one candidate. This can suppress native fallback. PowerShell also offers `--native-menu`.
+Unix setup, draw or input failure gives `{"action":"noop"}` with status 0. Diagnostics are normally silent; `DX_MENU_DEBUG` enables tracing. Non-Unix builds return `noop` when choosing a result would require interaction. PowerShell also offers `--native-menu`.
 
 ## Captured output
 

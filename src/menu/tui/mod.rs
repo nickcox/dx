@@ -44,6 +44,22 @@ pub struct MenuRequest<'a> {
     pub query_fn: QueryFn<'a>,
 }
 
+impl MenuRequest<'_> {
+    /// A result limit of one can hide other choices, so check for overflow too.
+    fn take_single_match(&mut self) -> Option<MenuResult> {
+        if self.candidates.has_more || self.candidates.paths.len() != 1 {
+            return None;
+        }
+        Some(MenuResult::Selected {
+            value: self.candidates.paths.pop()?,
+            filter_query: self.query.to_string(),
+            changed_query: false,
+            terminal: crate::menu::action::TerminalState::Clean,
+            geometry: None,
+        })
+    }
+}
+
 /// Presentation settings, all sourced from `DX_MENU_*` environment variables.
 #[derive(Debug, Clone, Default)]
 pub struct MenuOptions {
@@ -83,7 +99,7 @@ mod fixtures;
 #[cfg(unix)]
 pub use session::select;
 
-#[cfg(not(unix))]
+#[cfg(any(not(unix), test))]
 mod stub;
 #[cfg(not(unix))]
 pub use stub::select;
