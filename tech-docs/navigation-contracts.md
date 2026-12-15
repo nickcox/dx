@@ -19,7 +19,7 @@ These contracts apply to Bash, Zsh, Fish and PowerShell. Rust resolves paths, se
 - `dx stack` handles stack push/undo/redo operations.
 - `dx menu` returns JSON actions for shell buffer replacement logic.
 
-## 3. Current CLI Surface
+## 3. Commands
 
 ## 3.1 Path resolution
 
@@ -74,7 +74,7 @@ These contracts apply to Bash, Zsh, Fish and PowerShell. Rust resolves paths, se
 ## 4.3 Menu split I/O model
 
 - stdout is reserved for machine-readable JSON action payloads.
-- Interactive menu rendering/input runs through tty/dev-tty paths on POSIX shells and PSReadLine paths on PowerShell.
+- The inline menu uses the terminal for input and rendering. In PowerShell, the PSReadLine key handler calls `dx menu --shell pwsh` and applies the returned action. With `--native-menu`, PSReadLine handles completion without calling `dx menu`.
 - Shell wrappers may parse payloads differently per shell, but must remain dependency-free and adhere to the same action contract.
 
 ## 5. PowerShell Initialization Contract

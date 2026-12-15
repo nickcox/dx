@@ -111,22 +111,12 @@ Current runtime behavior:
 - **dx not found or invalid JSON**: hooks follow fallback behavior.
 - **POSIX payload parsing hardening**: Bash/Zsh/Fish wrappers deterministically extract and validate `action`, `replaceStart`, `replaceEnd`, and escaped `value`; invalid payloads (including non-replace actions when replace is required) take native completion fallback paths.
 - **PowerShell payload parsing**: remains structured JSON parsing via `ConvertFrom-Json`.
-- **Dependencies**: fallback and payload validation behavior is implemented in existing hook/template code paths with no new external runtime dependencies.
 
-### Durable Decisions
+### Path replacement
 
-- **PowerShell init evaluation**: evaluate `dx init pwsh` output as a single script block string, e.g. `Invoke-Expression ((& dx init pwsh | Out-String))` and `Invoke-Expression ((& dx init pwsh --menu | Out-String))`.
-- **ProxyCommand posture**: `ProxyCommand` was evaluated for the PowerShell `cd` wrapper and rejected. The current explicit wrapper remains authoritative because it preserved the existing `ConvertFrom-Json` / `TabCompleteNext` fallback contract without adding PowerShell-specific complexity or unsupported-flag ambiguity.
+`dx menu` resolves relative paths against the directory the hook passes in `--cwd`. In Bash, Zsh and Fish, the menu preserves `cd` flags and replaces only the path. For POSIX-style `cd` flags, `dx menu --shell pwsh` returns `noop` so PSReadLine can handle completion.
 
-### Verification Checklist
-
-Reusable checks for shell-facing changes:
-
-- Bash/Zsh/Fish generated init output still contains the expected menu/fallback markers when `--menu` is enabled.
-- PowerShell generated init output still works with the one-script-block `Out-String` evaluation form.
-- `dx menu --cwd`-driven path replacement uses the cwd passed from the hook rather than an unrelated process cwd.
-- POSIX flagged `cd` forms preserve the flag portion and replace only the path token.
-- PowerShell `--psreadline-mode` keeps POSIX-style flagged `cd` forms on the noop/native-fallback path.
+PowerShell uses an explicit `cd` wrapper rather than `ProxyCommand` to keep unsupported flags separate from path arguments and preserve the existing JSON parsing and completion fallback.
 
 ### Troubleshooting
 
