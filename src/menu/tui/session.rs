@@ -43,6 +43,46 @@ use crate::resolve::CompletionCandidates;
 /// which is well under a frame.
 const SCROLL_COALESCE_WINDOW: Duration = Duration::from_millis(1);
 
+fn map_event(event: Event, use_grid: bool) -> MenuKeyAction {
+    match event {
+        // The reserved viewport no longer matches the terminal after a resize.
+        Event::Resize(..) => MenuKeyAction::Cancel,
+        Event::Mouse(mouse) => map_mouse_event(mouse),
+        Event::Key(key) => map_key_event(key, use_grid),
+        _ => MenuKeyAction::Ignore,
+    }
+}
+
+/// Group queued wheel events into one move so a long list redraws only once.
+/// Keep the first unrelated action for the next frame, except cancellation:
+/// a resize invalidates the viewport before we can draw another frame.
+fn next_action(
+    use_grid: bool,
+    pending: &mut Option<MenuKeyAction>,
+    mut read: impl FnMut() -> std::io::Result<Event>,
+    mut poll: impl FnMut(Duration) -> std::io::Result<bool>,
+) -> std::io::Result<MenuKeyAction> {
+    let action = match pending.take() {
+        Some(action) => action,
+        None => map_event(read()?, use_grid),
+    };
+    let MenuKeyAction::ScrollRow(mut rows) = action else {
+        return Ok(action);
+    };
+    while poll(SCROLL_COALESCE_WINDOW).unwrap_or(false) {
+        match map_event(read()?, use_grid) {
+            MenuKeyAction::Cancel => return Ok(MenuKeyAction::Cancel),
+            MenuKeyAction::ScrollRow(next) => rows = rows.saturating_add(next),
+            MenuKeyAction::Ignore => {}
+            other => {
+                *pending = Some(other);
+                break;
+            }
+        }
+    }
+    Ok(MenuKeyAction::ScrollRow(rows))
+}
+
 pub(super) fn selected_result(
     filter_state: &FilterState,
     value: PathBuf,
@@ -256,49 +296,7 @@ fn run_loop(
         let columns = plan.layout.metrics.columns;
         let use_grid = plan.layout.metrics.use_grid;
 
-        let action = match pending_action.take() {
-            Some(action) => action,
-            None => match event::read().ok()? {
-                Event::Key(key) => map_key_event(key, use_grid),
-                Event::Mouse(mouse) => map_mouse_event(mouse),
-                // The viewport is fixed at the size and prompt row measured
-                // before the first frame, and the rows below the prompt were
-                // reserved against that. A resize invalidates both, so carrying
-                // on would draw at coordinates the screen no longer has.
-                // Cancelling hands the terminal back cleanly and leaves the
-                // buffer untouched, which is recoverable; redrawing over the
-                // wrong rows is not.
-                Event::Resize(..) => MenuKeyAction::Cancel,
-                _ => MenuKeyAction::Ignore,
-            },
-        };
-
-        // A flick delivers far more scroll events than there are useful frames,
-        // and only the final position is ever seen. Fold the ones already queued
-        // into this move so a long list redraws once instead of once per event.
-        let action = match action {
-            MenuKeyAction::ScrollRow(first) => {
-                let mut rows = first;
-                while pending_action.is_none()
-                    && event::poll(SCROLL_COALESCE_WINDOW).unwrap_or(false)
-                {
-                    match event::read().ok()? {
-                        Event::Mouse(mouse) => match map_mouse_event(mouse) {
-                            MenuKeyAction::ScrollRow(next) => rows = rows.saturating_add(next),
-                            MenuKeyAction::Ignore => {}
-                            other => pending_action = Some(other),
-                        },
-                        // A key press ends the run: it must be handled in order,
-                        // so hold it for the next iteration rather than dropping
-                        // it or acting on it out of sequence.
-                        Event::Key(key) => pending_action = Some(map_key_event(key, use_grid)),
-                        _ => {}
-                    }
-                }
-                MenuKeyAction::ScrollRow(rows)
-            }
-            other => other,
-        };
+        let action = next_action(use_grid, &mut pending_action, event::read, event::poll).ok()?;
 
         // Nothing on screen depends on an event the menu discards, and a
         // trackpad can deliver them faster than a long list redraws.
@@ -411,6 +409,32 @@ fn build_render_plan(
 mod tests {
     use super::super::fixtures::*;
     use super::*;
+
+    #[test]
+    fn resize_during_scroll_cancels_the_menu() {
+        use crossterm::event::{KeyModifiers, MouseEvent, MouseEventKind};
+
+        let scroll = Event::Mouse(MouseEvent {
+            kind: MouseEventKind::ScrollDown,
+            column: 0,
+            row: 0,
+            modifiers: KeyModifiers::NONE,
+        });
+        let mut events = [scroll.clone(), Event::Resize(80, 24), scroll.clone()].into_iter();
+        let mut pending = None;
+        let action = next_action(
+            true,
+            &mut pending,
+            || Ok(events.next().expect("read past queued events")),
+            |_| Ok(true),
+        )
+        .unwrap();
+
+        // Returning a scroll first would redraw with the old geometry.
+        assert_eq!(action, MenuKeyAction::Cancel);
+        assert_eq!(pending, None);
+        assert_eq!(events.as_slice(), &[scroll]);
+    }
 
     #[test]
     fn raw_mode_enable_failure_needs_no_cleanup() {

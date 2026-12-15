@@ -70,7 +70,7 @@ To colour labels in lists and grids, populate `LS_COLORS` and set `ls_colors = t
 
 ## Resizing
 
-A resize event in the main input loop cancels the menu. **Possible bug:** a resize received while grouping wheel events can be discarded instead. A failed redraw while changing list height instead yields `noop` and triggers cleanup. Neither uses stdout for drawing.
+A terminal resize cancels the menu, including during a burst of wheel events. A failed redraw while changing list height instead yields `noop` and triggers cleanup. Neither uses stdout for drawing.
 
 ## Replacement range
 
