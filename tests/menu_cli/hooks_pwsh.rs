@@ -38,10 +38,24 @@ fn init_pwsh_with_menu_flag_includes_psreadline_handler() {
 }
 
 #[test]
+fn native_menu_leaves_uninstalled_frecency_commands_alone() {
+    let output = dx()
+        .args(["init", "pwsh", "--native-menu"])
+        .env("DX_FRECENCY", "0")
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    let script = String::from_utf8(output.stdout).unwrap();
+    assert!(!script.contains("Set-FrecentLocation"));
+    assert!(script.contains("-CommandName Set-RecentLocation,cdr"));
+}
+
+#[test]
 fn init_pwsh_native_menu_uses_structured_argument_completers_without_key_handler() {
     let output = dx()
         .args(["init", "pwsh", "--native-menu"])
         .env("DX_MENU_COMMAND_MAPPINGS", "Get-Content=file")
+        .env("DX_FRECENCY", "1")
         .env("DX_PWSH_MENU_KEY", "F12")
         .output()
         .expect("dx init pwsh --native-menu should run");

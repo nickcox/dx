@@ -490,8 +490,9 @@ pub fn render_pwsh_completion_bindings(frecency: bool) -> String {
     .join("\n\n")
 }
 
-pub fn render_pwsh_native_completion_bindings() -> String {
-    r#"Register-ArgumentCompleter -CommandName Set-DxLocation,cd,Set-Location -ParameterName Path -ScriptBlock {
+pub fn render_pwsh_native_completion_bindings(frecency: bool) -> String {
+    let mut bindings = String::from(
+        r#"Register-ArgumentCompleter -CommandName Set-DxLocation,cd,Set-Location -ParameterName Path -ScriptBlock {
     param($commandName, $parameterName, $wordToComplete, $commandAst, $fakeBoundParameters)
     __dx_emit_native_completion (__dx_complete_json -Mode paths -Word $wordToComplete) -Directory
 }
@@ -511,16 +512,21 @@ Register-ArgumentCompleter -CommandName Redo-Location,forward,'cd+' -ParameterNa
     __dx_emit_native_completion (__dx_complete_json -Mode stack -Word $wordToComplete -ExtraArgs @('--direction', 'forward'))
 }
 
-Register-ArgumentCompleter -CommandName Set-FrecentLocation,cdf,z -ParameterName Query -ScriptBlock {
+"#,
+    );
+    if frecency {
+        bindings.push_str(r#"Register-ArgumentCompleter -CommandName Set-FrecentLocation,cdf,z -ParameterName Query -ScriptBlock {
     param($commandName, $parameterName, $wordToComplete, $commandAst, $fakeBoundParameters)
     __dx_emit_native_completion (__dx_complete_json -Mode frecents -Word $wordToComplete)
 }
 
-Register-ArgumentCompleter -CommandName Set-RecentLocation,cdr -ParameterName Query -ScriptBlock {
+"#);
+    }
+    bindings.push_str(r#"Register-ArgumentCompleter -CommandName Set-RecentLocation,cdr -ParameterName Query -ScriptBlock {
     param($commandName, $parameterName, $wordToComplete, $commandAst, $fakeBoundParameters)
     __dx_emit_native_completion (__dx_complete_json -Mode recents -Word $wordToComplete)
-}"#
-        .to_string()
+}"#);
+    bindings
 }
 
 #[cfg(test)]

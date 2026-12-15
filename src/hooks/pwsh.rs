@@ -65,7 +65,7 @@ pub fn generate(
     script.push_str(include_str!("templates/pwsh/on-remove-tail.ps1"));
 
     let navigation_completion_bindings = if native_menu {
-        render_pwsh_native_completion_bindings()
+        render_pwsh_native_completion_bindings(frecency)
     } else {
         render_pwsh_completion_bindings(frecency)
     };

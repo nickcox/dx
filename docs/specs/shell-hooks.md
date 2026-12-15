@@ -102,7 +102,7 @@ The CLI generates shell-specific completion from its command definitions, includ
 
 ## Wrapper completion
 
-`cd` queries `paths`, `up` queries `ancestors`, `cdr` queries `recents`, and `cdf` and `z` query `frecents`. `back` and `cd-` query `stack --direction back`; `forward` and `cd+` use `forward`. Bash and Zsh use `_dx_complete_` helpers. **Possible inconsistency:** native PowerShell registers frecent completers even when the wrappers are omitted.
+`cd` queries `paths`, `up` queries `ancestors`, `cdr` queries `recents`, and `cdf` and `z` query `frecents`. `back` and `cd-` query `stack --direction back`; `forward` and `cd+` use `forward`. Bash and Zsh use `_dx_complete_` helpers. When `cdf` and `z` are omitted, dx leaves their existing completers alone, including in native PowerShell mode.
 
 ## Navigation wrappers
 
