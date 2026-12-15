@@ -2,11 +2,6 @@ if [[ -z "${DX_SESSION:-}" ]]; then
   export DX_SESSION="$$"
 fi
 
-__dx_is_path_like() {
-  local __dx_cmd="$1"
-  [[ "$__dx_cmd" == */* || "$__dx_cmd" == .* || "$__dx_cmd" == ~* || "$__dx_cmd" == ...* || "$__dx_cmd" == *-* || "$__dx_cmd" == *_* || "$__dx_cmd" == *..* ]]
-}
-
 __dx_push_pwd() {
   command -v dx >/dev/null 2>&1 || return 0
   dx stack push "$PWD" >/dev/null 2>&1 || true
@@ -1584,34 +1579,3 @@ complete -F _dx_menu_wrapper back
 complete -F _dx_menu_wrapper forward
 complete -F _dx_menu_wrapper cd-
 complete -F _dx_menu_wrapper cd+
-
-
-command_not_found_handle() {
-  local __dx_cmd="$1"
-
-  if [[ -n "${DX_RESOLVE_GUARD:-}" ]]; then
-    printf "%s: command not found\n" "$__dx_cmd" >&2
-    return 127
-  fi
-
-  if ! __dx_is_path_like "$__dx_cmd"; then
-    printf "%s: command not found\n" "$__dx_cmd" >&2
-    return 127
-  fi
-
-  if ! command -v dx >/dev/null 2>&1; then
-    printf "%s: command not found\n" "$__dx_cmd" >&2
-    return 127
-  fi
-
-  local __dx_resolved
-  __dx_resolved="$(DX_RESOLVE_GUARD=1 dx resolve "$__dx_cmd" 2>/dev/null)"
-  if [[ $? -ne 0 || -z "$__dx_resolved" ]]; then
-    printf "%s: command not found\n" "$__dx_cmd" >&2
-    return 127
-  fi
-
-  __dx_cd_native "$__dx_resolved" || return $?
-  __dx_push_pwd
-  return 0
-}

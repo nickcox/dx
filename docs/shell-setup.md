@@ -10,7 +10,7 @@ shell code; it does not modify profile files itself.
 |---|---|
 | No flag | Directory wrappers, navigation commands, and completions |
 | `--menu` | Adds the interactive completion menu |
-| `--command-not-found` | Lets path-like unknown commands resolve as directories |
+| `--command-not-found` | Resolves path-like unknown commands in Zsh, Fish and PowerShell |
 
 The flags can be combined:
 
@@ -30,11 +30,16 @@ Add to `~/.bashrc`:
 eval "$(dx init bash)"
 ```
 
-With all optional integrations:
+With the interactive menu:
 
 ```bash
-eval "$(dx init bash --menu --command-not-found)"
+eval "$(dx init bash --menu)"
 ```
+
+Bash runs command-not-found handlers in a subshell, so they cannot change
+your shell’s directory. `dx init bash` warns on stderr if you request
+`--command-not-found` and leaves any existing handler alone. If you used an
+earlier dx handler, remove the flag from your profile and start a new shell.
 
 Reload the profile:
 
@@ -202,7 +207,7 @@ if you would rather keep the two sets of commands distinct.
 
 ## Command-Not-Found Integration
 
-`--command-not-found` enables directory resolution for unknown commands that
+In Zsh, Fish and PowerShell, `--command-not-found` enables directory resolution for unknown commands that
 look path-like. It is deliberately conservative and ignores ordinary misspelled
 commands.
 

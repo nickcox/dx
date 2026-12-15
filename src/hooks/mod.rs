@@ -58,13 +58,7 @@ pub const DEFAULT_PWSH_MENU_KEY: &str = "Tab";
 pub fn generate(shell: Shell, options: &HookOptions, clap_completion: &str) -> String {
     let menu = options.menu_mode == InitMenuMode::Tui;
     match shell {
-        Shell::Bash => bash::generate(
-            options.command_not_found,
-            menu,
-            &options.mappings,
-            clap_completion,
-            options.frecency,
-        ),
+        Shell::Bash => bash::generate(menu, &options.mappings, clap_completion, options.frecency),
         Shell::Zsh => zsh::generate(
             options.command_not_found,
             menu,
@@ -538,7 +532,7 @@ mod tests {
                     let script = generate(shell, &options(command_not_found, menu));
                     let expected = match block {
                         "menu" => menu,
-                        "command-not-found" => command_not_found,
+                        "command-not-found" => command_not_found && shell != Shell::Bash,
                         other => panic!("unhandled block {other}"),
                     };
                     assert_eq!(
@@ -572,10 +566,7 @@ mod tests {
     fn golden_cases() -> Vec<(&'static str, String)> {
         let maximal = options(true, true);
         vec![
-            (
-                "bash-menu-command-not-found.sh",
-                generate(Shell::Bash, &maximal),
-            ),
+            ("bash-menu.sh", generate(Shell::Bash, &maximal)),
             (
                 "zsh-menu-command-not-found.zsh",
                 generate(Shell::Zsh, &maximal),

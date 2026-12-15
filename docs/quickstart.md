@@ -176,7 +176,7 @@ available, frecent queries simply produce no candidates.
 
 ## 8. Optional: drop the `cd`
 
-Add `--command-not-found` to shell initialization and a path-like command that
+In Zsh, Fish or PowerShell, add `--command-not-found` to shell initialisation and a path-like command that
 does not exist becomes a directory change:
 
 ```zsh

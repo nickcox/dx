@@ -48,61 +48,22 @@ fn run_shell(shell: &str, script: &str, cwd: &Path) -> Output {
 }
 
 #[test]
-fn bash_generated_hook_command_not_found_guard_prevents_recursive_resolve_calls() {
-    let temp_dir = common::temp_dir("hook-guard");
-    let temp = temp_dir.path();
-    let hook = write_generated_hook(temp, "bash");
-    let script = format!(
-        "source \"{hook}\"; __dx_calls=0; dx() {{ __dx_calls=$((__dx_calls+1)); return 0; }}; DX_RESOLVE_GUARD=1; command_not_found_handle \"./foo\" >/dev/null 2>&1; status=$?; printf '%s:%s' \"$status\" \"$__dx_calls\"",
-        hook = hook.display()
-    );
-
-    let output = run_shell("bash", &script, temp);
-
-    assert!(output.status.success());
-    let stdout = String::from_utf8_lossy(&output.stdout);
-    let mut parts = stdout.trim().splitn(2, ':');
-    let status = parts.next().expect("status part");
-    let calls = parts.next().expect("calls part");
-    assert_eq!(status, "127");
-    assert_eq!(calls, "0");
-}
-
-#[test]
-fn bash_generated_hook_command_not_found_resolves_path_like_command_once() {
-    let temp_dir = common::temp_dir("hook-resolve");
-    let temp = temp_dir.path();
-    let target = temp.join("target");
-    let hook = write_generated_hook(temp, "bash");
-    fs::create_dir_all(&target).expect("create target");
-
-    let script = format!(
-        "source \"{hook}\"; __dx_calls=0; dx() {{ __dx_calls=$((__dx_calls+1)); if [[ \"$1\" == resolve ]]; then printf '%s\\n' \"{target}\"; return 0; fi; return 1; }}; command_not_found_handle \"./target\" >/dev/null 2>&1; status=$?; printf '%s:%s:%s' \"$status\" \"$PWD\" \"$__dx_calls\"",
-        hook = hook.display(),
-        target = target.display(),
-    );
-
-    let output = run_shell("bash", &script, temp);
-
-    assert!(output.status.success());
-    let stdout = String::from_utf8_lossy(&output.stdout);
-    let trimmed = stdout.trim();
-    let mut parts = trimmed.splitn(3, ':');
-    let status = parts.next().expect("status part");
-    let pwd = parts.next().expect("pwd part");
-    let calls = parts.next().expect("calls part");
-    assert_eq!(status, "0");
-    assert_eq!(calls, "1");
-
-    let expected = fs::canonicalize(&target)
-        .expect("canonical target")
-        .display()
-        .to_string();
-    let actual = fs::canonicalize(pwd)
-        .expect("canonical actual")
-        .display()
-        .to_string();
-    assert_eq!(actual, expected);
+fn bash_preserves_existing_handler_and_does_not_record_unknown_commands() {
+    let temp = common::temp_dir("bash-unknown-command");
+    write_generated_hook(temp.path(), "bash");
+    // Use actual Bash command lookup. Calling the handler directly would run
+    // in the parent shell and hide the separate execution environment.
+    let script = r#"
+        command_not_found_handle() { printf 'original:%s' "$1"; return 42; }
+        source ./dx-generated-bash.sh
+        dx() { echo "$*" >> calls; printf '%s\n' "$PWD"; }
+        dx-unknown-directory
+    "#;
+    let output = run_shell("bash", script, temp.path());
+    assert_eq!(output.status.code(), Some(42));
+    assert_eq!(output.stdout, b"original:dx-unknown-directory");
+    assert!(output.stderr.is_empty());
+    assert!(!temp.path().join("calls").exists());
 }
 
 #[test]
@@ -206,63 +167,6 @@ fn zsh_generated_hook_command_not_found_resolves_path_like_command_once() {
         .display()
         .to_string();
     assert_eq!(actual, expected);
-}
-
-#[test]
-fn bash_generated_hook_command_not_found_resolves_delimiter_shortened_command_once() {
-    let temp_dir = common::temp_dir("hook-resolve-delimiter");
-    let temp = temp_dir.path();
-    let target = temp.join("cd-extras");
-    let hook = write_generated_hook(temp, "bash");
-    fs::create_dir_all(&target).expect("create target");
-
-    let script = format!(
-        "source \"{hook}\"; __dx_calls=0; dx() {{ __dx_calls=$((__dx_calls+1)); if [[ \"$1\" == resolve ]]; then printf '%s\\n' \"{target}\"; return 0; fi; return 1; }}; command_not_found_handle \"cd-e\" >/dev/null 2>&1; status=$?; printf '%s:%s:%s' \"$status\" \"$PWD\" \"$__dx_calls\"",
-        hook = hook.display(),
-        target = target.display(),
-    );
-
-    let output = run_shell("bash", &script, temp);
-
-    assert!(output.status.success());
-    let stdout = String::from_utf8_lossy(&output.stdout);
-    let mut parts = stdout.trim().splitn(3, ':');
-    let status = parts.next().expect("status part");
-    let pwd = parts.next().expect("pwd part");
-    let calls = parts.next().expect("calls part");
-    assert_eq!(status, "0");
-    assert_eq!(calls, "1");
-
-    let expected = fs::canonicalize(&target)
-        .expect("canonical target")
-        .display()
-        .to_string();
-    let actual = fs::canonicalize(pwd)
-        .expect("canonical actual")
-        .display()
-        .to_string();
-    assert_eq!(actual, expected);
-}
-
-#[test]
-fn bash_generated_hook_command_not_found_plain_word_still_falls_through() {
-    let temp_dir = common::temp_dir("hook-plain-word-fallthrough");
-    let temp = temp_dir.path();
-    let hook = write_generated_hook(temp, "bash");
-    let script = format!(
-        "source \"{hook}\"; __dx_calls=0; dx() {{ __dx_calls=$((__dx_calls+1)); return 0; }}; command_not_found_handle \"gti\" >/dev/null 2>&1; status=$?; printf '%s:%s' \"$status\" \"$__dx_calls\"",
-        hook = hook.display(),
-    );
-
-    let output = run_shell("bash", &script, temp);
-
-    assert!(output.status.success());
-    let stdout = String::from_utf8_lossy(&output.stdout);
-    let mut parts = stdout.trim().splitn(2, ':');
-    let status = parts.next().expect("status part");
-    let calls = parts.next().expect("calls part");
-    assert_eq!(status, "127");
-    assert_eq!(calls, "0");
 }
 
 #[test]

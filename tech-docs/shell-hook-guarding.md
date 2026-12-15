@@ -13,14 +13,16 @@ For a full list of user configuration options (config file keys, env vars, and p
 
 ## Path-Like Heuristic
 
-Command-not-found handlers only attempt `dx resolve` when the command token:
+Bash runs handlers in a subshell. `dx init bash` warns and ignores `--command-not-found` so a lookup cannot record a directory the shell never entered.
+
+Zsh, Fish and PowerShell command-not-found handlers only attempt `dx resolve` when the command token:
 
 - contains `/`
 - starts with `.`
 - starts with `~`
 - starts with `...` (multi-dot alias)
 
-For non-path-like tokens, handlers immediately return native command-not-found behavior (Bash/Zsh/Fish exit 127 semantics preserved).
+For non-path-like tokens, handlers immediately return native command-not-found behavior (Zsh and Fish return 127).
 
 ## Recursion Guard
 

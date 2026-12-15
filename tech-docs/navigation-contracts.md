@@ -55,7 +55,8 @@ These contracts apply to Bash, Zsh, Fish and PowerShell. Rust resolves paths, se
 
 ## 3.5 Initialization
 
-- `dx init <bash|zsh|fish|pwsh> [--menu] [--command-not-found]`
+- `dx init bash [--menu]` warns and ignores `--command-not-found` if requested.
+- `dx init <zsh|fish|pwsh> [--menu] [--command-not-found]`
 - PowerShell also supports `--native-menu` instead of `--menu`.
 
 ## 4. Shell Hook Integration

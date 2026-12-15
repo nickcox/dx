@@ -20,6 +20,12 @@ pub fn run_init(
         return Err(CliError::NativeMenuRequiresPwsh);
     }
 
+    if command_not_found && shell == Shell::Bash {
+        eprintln!(
+            "dx init: warning: ignoring --command-not-found because Bash runs the handler in a subshell"
+        );
+    }
+
     let menu_mode = if menu {
         InitMenuMode::Tui
     } else if native_menu {

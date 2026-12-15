@@ -24,7 +24,7 @@ For each managed alias, save the previous target and options. On unload restore 
 
 ## Unknown commands
 
-`--command-not-found` adds a lookup handler. Without it the script leaves unknown commands to the shell. PowerShell checks for `CommandNotFoundAction` before installing one and can still load without it.
+`--command-not-found` adds a lookup handler in Zsh, Fish and supported PowerShell versions. Without it the script leaves unknown commands to the shell. Bash runs handlers in a subshell, so `dx init bash` warns on stderr and ignores this flag without replacing an existing handler. PowerShell checks for `CommandNotFoundAction` before installing one and can still load without it.
 
 ## Session ID
 
@@ -134,17 +134,15 @@ Bash, Zsh and Fish separate leading flags from the path and pass them to native 
 
 ## Path-like unknown commands
 
-The lookup tests for `/`, leading `.` or `~`, `-`, `_` or `..`. Examples include `...`, `cd-e` and `s..32`. `f/b` passes this test, but Bash bypasses the handler for names containing `/`. A plain word or a lone interior dot in `foo.bar` does not qualify. **Possible gap:** resolution supports single-dot shortening more broadly than this test.
+The lookup tests for `/`, leading `.` or `~`, `-`, `_` or `..`. Examples include `...`, `cd-e` and `s..32`. A plain word or a lone interior dot in `foo.bar` does not qualify. **Possible gap:** resolution supports single-dot shortening more broadly than this test.
 
 ## Successful lookup
 
-After a match the handler tries to change directory and records the destination if that succeeds. Bash, Zsh and Fish handlers then return 0. PowerShell stops lookup and supplies an empty script block.
-
-**Possible Bash bug:** Bash runs the handler in a separate execution environment. Its `cd` does not change the interactive shell’s directory, but its `dx stack push` still writes the target to shared session history. A later `back` can take you to a directory you never visited.
+After a match the handler tries to change directory and records the destination if that succeeds. Zsh and Fish handlers then return 0. PowerShell stops lookup and supplies an empty script block.
 
 ## Failed lookup
 
-Bash, Zsh and Fish handlers report command not found on stderr and return 127 for skipped or failed resolution. PowerShell returns control to normal lookup. Failure of native navigation after a match is distinct from failure to resolve.
+Zsh and Fish handlers report command not found on stderr and return 127 for skipped or failed resolution. PowerShell returns control to normal lookup. Failure of native navigation after a match is distinct from failure to resolve.
 
 ## Recursion guard
 

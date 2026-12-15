@@ -142,7 +142,7 @@ fn init_rejects_tui_and_native_menu_together() {
 }
 
 #[test]
-fn init_bash_with_command_not_found_flag_includes_handler() {
+fn init_bash_warns_and_ignores_command_not_found() {
     let output = Command::new(common::dx_bin())
         .args(["init", "bash", "--command-not-found"])
         .output()
@@ -150,7 +150,9 @@ fn init_bash_with_command_not_found_flag_includes_handler() {
 
     assert!(output.status.success());
     let stdout = String::from_utf8_lossy(&output.stdout);
-    assert!(stdout.contains("command_not_found_handle"));
+    assert!(!stdout.contains("command_not_found_handle"));
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("warning") && stderr.contains("--command-not-found"));
 }
 
 #[test]

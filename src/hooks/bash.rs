@@ -8,7 +8,6 @@ use super::common::{
 };
 
 pub fn generate(
-    command_not_found: bool,
     menu: bool,
     mappings: &[MenuCommandMapping],
     clap_completion: &str,
@@ -18,10 +17,6 @@ pub fn generate(
 
     if menu {
         script.push_str(include_str!("templates/bash/menu.sh"));
-    }
-
-    if command_not_found {
-        script.push_str(include_str!("templates/bash/command-not-found.sh"));
     }
 
     apply_template_replacements(
@@ -53,12 +48,11 @@ pub fn generate(
                 render_bash_menu_complete_bindings(frecency),
             ),
             (
-                "__DX_BASH_MAPPED_MENU_BINDINGS__",
+                "__DX_BASH_MAPPED_MENU_BINDINGS__\n",
                 mappings
                     .iter()
-                    .map(|mapping| format!("complete -F _dx_menu_wrapper {}", mapping.command()))
-                    .collect::<Vec<_>>()
-                    .join("\n"),
+                    .map(|mapping| format!("complete -F _dx_menu_wrapper {}\n", mapping.command()))
+                    .collect(),
             ),
         ],
     )
