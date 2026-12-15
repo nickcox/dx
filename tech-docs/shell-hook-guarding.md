@@ -2,7 +2,7 @@
 
 This document describes the guard and fallback behavior implemented by generated hooks from `dx init`.
 
-For a full list of user configuration options (config file keys, env vars, and per-command overrides), see `./configuration.md`.
+For a full list of user configuration options (config file keys, env vars, and per-command overrides), see the [configuration reference](../docs/configuration.md).
 
 ## Goals
 
@@ -45,14 +45,7 @@ For non-path-like tokens, handlers immediately return native command-not-found b
 
 ## Source of Truth
 
-Current behavior is implemented in generated hook templates:
-
-- `src/hooks/bash.rs`
-- `src/hooks/zsh.rs`
-- `src/hooks/fish.rs`
-- `src/hooks/pwsh.rs`
-
-Legacy prototype scripts under `scripts/hooks/` are not authoritative.
+The [hook generators](../src/hooks/) assemble shell scripts from [shell-specific templates](../src/hooks/templates/).
 
 ## Menu Integration
 
@@ -103,7 +96,8 @@ export DX_MENU=0
 The menu boundary contract uses split I/O:
 
 - `dx menu` writes machine-readable JSON actions to stdout (`noop` or `replace` with `replaceStart`/`replaceEnd`/`value`).
-- Interactive UI and input handling run through tty/dev-tty/PSReadLine paths depending on shell.
+- When hooks capture stdout, the interactive menu needs a separate terminal for input and rendering. On POSIX shells, use `/dev/tty`.
+- Once the menu opens with candidates, it must wait for selection, cancellation or an unrecoverable error. On every exit, restore terminal settings and release any mouse capture acquired by the menu.
 
 Current runtime behavior:
 

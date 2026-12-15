@@ -1,19 +1,8 @@
-# Product Requirements Document: dx Navigation Contracts (Cross-Shell)
+# Cross-shell navigation contracts
 
 ## 1. Overview
 
-This PRD describes the current, implemented command and shell-integration contract for `dx` across Bash, Zsh, Fish, and PowerShell.
-
-### Objective
-
-- Keep shell wrappers thin and local-directory-changing.
-- Keep path resolution, candidate selection, and stack state semantics in the Rust binary.
-- Keep the menu boundary machine-readable and dependency-free.
-
-### Non-Goals (Phase 1)
-
-- No runtime behavior changes in this documentation phase.
-- No frecency-store architecture changes.
+These contracts apply to Bash, Zsh, Fish and PowerShell. Rust resolves paths, selects candidates and manages stack state. Shell hooks change the current directory and update the command line.
 
 ## 2. Architecture Contract
 
@@ -67,6 +56,7 @@ This PRD describes the current, implemented command and shell-integration contra
 ## 3.5 Initialization
 
 - `dx init <bash|zsh|fish|pwsh> [--menu] [--command-not-found]`
+- PowerShell also supports `--native-menu` instead of `--menu`.
 
 ## 4. Shell Hook Integration
 
@@ -100,9 +90,3 @@ For menu mode:
 ```powershell
 Invoke-Expression ((& dx init pwsh --menu | Out-String))
 ```
-
-## 6. Documentation Guardrails
-
-- This PRD is current-contract focused.
-- Historical background may be summarized only in paraphrased form.
-- Verbatim obsolete command spellings are intentionally excluded to keep verification enforceable.
