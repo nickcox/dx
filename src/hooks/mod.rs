@@ -27,6 +27,9 @@ pub struct HookOptions {
     pub mappings: Vec<MenuCommandMapping>,
     /// PSReadLine chord that opens the menu. Ignored by every other shell.
     pub pwsh_menu_key: String,
+    /// Native PowerShell reads environment overrides when completing a word.
+    pub native_max_results: usize,
+    pub native_item_max_len: Option<usize>,
     /// Whether to install `z` and `cdf`. False when zoxide is not on `PATH`,
     /// since those wrappers can only ever find nothing without it.
     pub frecency: bool,
@@ -34,8 +37,11 @@ pub struct HookOptions {
 
 impl Default for HookOptions {
     fn default() -> Self {
+        let menu = crate::config::MenuSettings::default();
         Self {
             command_not_found: false,
+            native_max_results: menu.max_results,
+            native_item_max_len: menu.item_max_len,
             menu_mode: InitMenuMode::Disabled,
             mappings: Vec::new(),
             pwsh_menu_key: DEFAULT_PWSH_MENU_KEY.to_string(),
@@ -73,14 +79,7 @@ pub fn generate(shell: Shell, options: &HookOptions, clap_completion: &str) -> S
             clap_completion,
             options.frecency,
         ),
-        Shell::Pwsh => pwsh::generate(
-            options.command_not_found,
-            options.menu_mode,
-            &options.mappings,
-            &options.pwsh_menu_key,
-            clap_completion,
-            options.frecency,
-        ),
+        Shell::Pwsh => pwsh::generate(options, clap_completion),
     }
 }
 

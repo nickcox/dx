@@ -158,8 +158,11 @@ config-file equivalent.
 Config key: `menu.max_results`.
 
 Maximum candidates sourced for a Rust TUI or native PowerShell menu invocation.
-Default: `1000`. Native PowerShell completion reads this value when completion
-runs and does not use PSReadLine's `CompletionQueryItems` as a candidate limit.
+Default: `1000`. Native PowerShell captures `menu.max_results` and
+`menu.item_max_len` when you run `dx init pwsh --native-menu`. Regenerate and
+reload the hook after changing the file. Environment overrides apply at each
+completion. Removing them restores the captured values. PSReadLine’s
+`CompletionQueryItems` does not set the candidate limit.
 
 ### `DX_MENU_MAX_ROWS`
 
@@ -173,7 +176,10 @@ use the default.
 Config key: `menu.item_max_len`.
 
 Maximum candidate cell width or native PowerShell list-item length. Default:
-`80`. Native truncation keeps the end of the label and prefixes it with `…`.
+`80`. Native PowerShell captures `menu.item_max_len` at `dx init pwsh --native-menu`
+and checks `DX_MENU_ITEM_MAX_LEN` at each completion. Reload regenerated hooks
+after editing the file. Native truncation keeps the end of the label and
+prefixes it with `…`.
 
 The Rust TUI counts terminal cells, so a double-width character such as a CJK
 ideograph uses two of the budget. Native PowerShell counts text elements
@@ -181,7 +187,7 @@ instead, which means a wide label can render up to twice this many cells.
 
 - Positive values enable multicolumn layout with that width.
 - Zero or negative values disable multicolumn layout and native label truncation.
-- Empty or invalid values use the default.
+- Empty or invalid values leave the file setting or default in effect.
 
 ### `DX_MENU_BORDER`
 

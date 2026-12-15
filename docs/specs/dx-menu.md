@@ -26,7 +26,7 @@ Interpret home, roots, explicit relatives, separators and trailing separators us
 
 ## Candidate order
 
-Use [completion](completions.md) order, with `./` for an empty `cd` query. The Rust menu takes its result limit from `DX_MAX_MENU_RESULTS`, then `menu.max_results`, then the default of 1,000. [Native PowerShell](shell-hooks.md#native-powershell-menu) ignores the file setting. Remove duplicate paths. Only ancestors, frecents, recents and stack filter out the canonical current directory. Session sources use the selected session. `--cwd` sets filesystem context; ancestors still start at the process directory.
+Use [completion](completions.md) order, with `./` for an empty `cd` query. The Rust menu takes its result limit from `DX_MAX_MENU_RESULTS`, then `menu.max_results`, then the default of 1,000. [Native PowerShell](shell-hooks.md#native-powershell-menu) captures the file setting at init. Remove duplicate paths. Only ancestors, frecents, recents and stack filter out the canonical current directory. Session sources use the selected session. `--cwd` sets filesystem context; ancestors still start at the process directory.
 
 ## One result
 

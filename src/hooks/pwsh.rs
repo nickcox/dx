@@ -9,7 +9,7 @@ use super::common::{
 };
 use thiserror::Error;
 
-use super::{InitMenuMode, MenuCommandMapping};
+use super::{HookOptions, InitMenuMode};
 
 #[derive(Debug, Error, Clone, PartialEq, Eq)]
 pub enum PwshMenuKeyError {
@@ -32,16 +32,10 @@ pub fn parse_pwsh_menu_key(raw: &str) -> Result<String, PwshMenuKeyError> {
     Ok(trimmed.to_string())
 }
 
-pub fn generate(
-    command_not_found: bool,
-    menu_mode: InitMenuMode,
-    mappings: &[MenuCommandMapping],
-    menu_key: &str,
-    clap_completion: &str,
-    frecency: bool,
-) -> String {
-    let menu = menu_mode == InitMenuMode::Tui;
-    let native_menu = menu_mode == InitMenuMode::NativePwsh;
+pub fn generate(options: &HookOptions, clap_completion: &str) -> String {
+    let menu = options.menu_mode == InitMenuMode::Tui;
+    let native_menu = options.menu_mode == InitMenuMode::NativePwsh;
+    let frecency = options.frecency;
     let mut script = String::from(include_str!("templates/pwsh/base.ps1"));
 
     if native_menu {
@@ -52,7 +46,7 @@ pub fn generate(
         script.push_str(include_str!("templates/pwsh/menu.ps1"));
     }
 
-    if command_not_found {
+    if options.command_not_found {
         script.push_str(include_str!("templates/pwsh/command-not-found.ps1"));
     }
 
@@ -80,9 +74,20 @@ pub fn generate(
             ),
             (
                 "__DX_MENU_MAPPINGS__",
-                render_pwsh_menu_mapping_list(mappings),
+                render_pwsh_menu_mapping_list(&options.mappings),
             ),
-            ("__DX_PWSH_MENU_KEY__", menu_key.to_string()),
+            (
+                "__DX_NATIVE_MAX_RESULTS__",
+                format!("{}L", options.native_max_results),
+            ),
+            (
+                "__DX_NATIVE_ITEM_MAX_LEN__",
+                options.native_item_max_len.map_or_else(
+                    || "$null".to_string(),
+                    |len| format!("{}L", len.min(i32::MAX as usize)),
+                ),
+            ),
+            ("__DX_PWSH_MENU_KEY__", options.pwsh_menu_key.clone()),
             ("__DX_PWSH_COMPLETION_BINDINGS__", completion_bindings),
             (
                 "__DX_PWSH_FRECENCY_WRAPPERS__",

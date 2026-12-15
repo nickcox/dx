@@ -105,6 +105,11 @@ struct MenuConfig {
 
 impl AppConfig {
     pub fn load() -> Result<Self, ConfigError> {
+        Self::load_file().map(merge_environment)
+    }
+
+    /// Hook generation needs file defaults without capturing live menu overrides.
+    pub(crate) fn load_file() -> Result<Self, ConfigError> {
         let mut config = Self::default();
         if let Some((path, explicit)) = config_path_with_source() {
             match fs::read_to_string(&path) {
@@ -125,7 +130,7 @@ impl AppConfig {
             }
         }
 
-        Ok(merge_environment(config))
+        Ok(config)
     }
 }
 

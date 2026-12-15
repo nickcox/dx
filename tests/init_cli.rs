@@ -217,6 +217,19 @@ fn config_file_settings_produce_the_same_script_as_the_environment() {
 }
 
 #[test]
+fn native_menu_can_disable_label_truncation_in_the_config_file() {
+    let output = init_with_config(
+        "[menu]\nitem_max_len = 0\nmax_results = 37\n",
+        &["pwsh", "--native-menu"],
+        &[("DX_MENU_ITEM_MAX_LEN", "12"), ("DX_MAX_MENU_RESULTS", "4")],
+    );
+    assert!(output.status.success());
+    let script = String::from_utf8(output.stdout).unwrap();
+    assert!(script.contains("$default = $null"));
+    assert!(script.contains("$limit = 37L"));
+}
+
+#[test]
 fn the_environment_overrides_config_file_settings() {
     let output = init_with_config(
         "[menu]\npwsh_key = \"F12\"\n",

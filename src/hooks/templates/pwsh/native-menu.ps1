@@ -31,7 +31,7 @@ function __dx_complete_json {
     }
     $dxArgs += '--json'
 
-    $limit = 1000L
+    $limit = __DX_NATIVE_MAX_RESULTS__
     $configuredLimit = 0L
     if (
         $env:DX_MAX_MENU_RESULTS -and
@@ -90,7 +90,7 @@ function __dx_quote_completion_path {
 }
 
 function __dx_native_item_max_len {
-    $default = 80L
+    $default = __DX_NATIVE_ITEM_MAX_LEN__
     if (-not $env:DX_MENU_ITEM_MAX_LEN) { return $default }
 
     $configured = 0L

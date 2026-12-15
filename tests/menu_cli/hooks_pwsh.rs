@@ -128,6 +128,55 @@ fn init_pwsh_native_menu_rejects_invalid_mappings() {
 }
 
 #[test]
+fn native_menu_captures_file_limits_but_reads_environment_at_completion() {
+    if !pwsh_available() {
+        return;
+    }
+    let temp = common::temp_dir("native-menu-config");
+    let config = temp.path().join("dx.toml");
+    fs::write(&config, "[menu]\nmax_results = 1\nitem_max_len = 6\n").unwrap();
+    for name in ["alpha-one", "alpha-two"] {
+        fs::create_dir(temp.path().join(name)).unwrap();
+    }
+    let script = r#"
+$ErrorActionPreference = 'Stop'
+Invoke-Expression ((& $env:CARGO_BIN_EXE_dx init pwsh --native-menu | Out-String))
+Set-Content -LiteralPath $env:DX_CONFIG -Value '[menu]'
+Remove-Item Env:DX_MAX_MENU_RESULTS, Env:DX_MENU_ITEM_MAX_LEN
+$fromFile = @((TabExpansion2 'cd alpha' 8).CompletionMatches)
+$env:DX_MAX_MENU_RESULTS = '2'
+$env:DX_MENU_ITEM_MAX_LEN = '0'
+$live = @((TabExpansion2 'cd alpha' 8).CompletionMatches)
+[PSCustomObject]@{
+    fileCount = $fromFile.Count
+    fileLabel = $fromFile[0].ListItemText
+    liveCount = $live.Count
+    liveLabel = $live[0].ListItemText
+} | ConvertTo-Json -Compress
+"#;
+    let output = Command::new("pwsh")
+        .args(["-NoProfile", "-NonInteractive", "-Command", script])
+        .current_dir(temp.path())
+        .env("PATH", path_with_dx_binary())
+        .env("CARGO_BIN_EXE_dx", env!("CARGO_BIN_EXE_dx"))
+        .env("DX_CONFIG", &config)
+        .env("DX_MAX_MENU_RESULTS", "7")
+        .env("DX_MENU_ITEM_MAX_LEN", "30")
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let result: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(result["fileCount"], 1);
+    assert_eq!(result["fileLabel"], "…a-one");
+    assert_eq!(result["liveCount"], 2);
+    assert!(result["liveLabel"].as_str().unwrap().ends_with("alpha-one"));
+}
+
+#[test]
 fn init_pwsh_native_menu_returns_structured_builtin_and_mapped_completions() {
     if !pwsh_available() {
         return;

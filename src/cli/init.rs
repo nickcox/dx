@@ -51,6 +51,8 @@ pub fn run_init(
                 menu_mode,
                 mappings,
                 pwsh_menu_key,
+                native_max_results: config.menu.max_results,
+                native_item_max_len: config.menu.item_max_len,
                 // Decided here rather than at use time, so a shell without
                 // zoxide simply never gets `z` and `cdf`.
                 frecency: crate::frecency::frecency_commands_available(),
@@ -65,7 +67,7 @@ pub fn run_init(
 /// not stop a usable hook being emitted. Every other subcommand still fails
 /// loudly, since a wrong search root should not be silently ignored.
 fn load_config_leniently() -> AppConfig {
-    match AppConfig::load() {
+    match AppConfig::load_file() {
         Ok(config) => config,
         Err(error) => {
             eprintln!("dx init: warning: ignoring config file: {error}");

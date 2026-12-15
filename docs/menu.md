@@ -142,6 +142,10 @@ user's PSReadLine bindings.
 
 ## Appearance
 
+Native PowerShell reads `menu.max_results` and `menu.item_max_len` from the
+configuration file at init. Regenerate and reload the hook after editing the
+file. Environment overrides take effect at the next completion.
+
 ### Rows
 
 `DX_MENU_MAX_ROWS` controls visible candidate rows. The default is `20`.

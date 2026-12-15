@@ -42,9 +42,9 @@ Without a menu flag the generated code already registers completion for `dx` and
 
 `dx init pwsh --native-menu` uses `CompletionResult` objects from `dx complete` JSON, not the Rust menu or a new PSReadLine key. Other shells reject the flag. It conflicts with `--menu`. Insert the quoted path, show the label and use the full path as tooltip. Add a directory separator for `cd` and mapped `directory`, not for stack, ancestor, frecent or recent selectors.
 
-**Possible inconsistency:** unlike the Rust menu, native PowerShell reads these two limits only from the environment at completion time. It ignores `max_results` and `item_max_len` in the configuration file’s `[menu]` section.
+`dx init pwsh --native-menu` captures `max_results` and `item_max_len` from `[menu]`. Regenerate and reload the hook after editing the file. Environment overrides are read at each completion. Removing them restores the captured limits, even if they were set during init.
 
-`DX_MAX_MENU_RESULTS` defaults to 1,000 for missing, invalid or non-positive input. Probe one extra result where possible. If present, omit it and append ` | showing first N` to each retained tooltip. PSReadLine’s `CompletionQueryItems` is not this limit. `DX_MENU_ITEM_MAX_LEN` defaults to 80 for missing or invalid input. Non-positive values disable shortening. Otherwise keep the end of long labels after an ellipsis without shortening insertion text or tooltips.
+`DX_MAX_MENU_RESULTS` overrides the captured result limit (default 1,000) only for positive integers. Probe one extra result where possible. If present, omit it and append ` | showing first N` to each retained tooltip. PSReadLine’s `CompletionQueryItems` is not this limit. Missing or invalid `DX_MENU_ITEM_MAX_LEN` keeps the captured label limit (default 80). Non-positive values disable shortening. Otherwise keep the end of long labels after an ellipsis without shortening insertion text or tooltips.
 
 ## Mapped commands
 

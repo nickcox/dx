@@ -4,7 +4,7 @@ How the [interactive menu](dx-menu.md) lays out and navigates results.
 
 ## Item width
 
-In the Rust menu, `DX_MENU_ITEM_MAX_LEN` overrides the [configuration file](../configuration.md). [Native PowerShell](shell-hooks.md#native-powershell-menu) ignores the file for this limit. A positive value caps label width for layout. Zero or less selects one column. Missing, blank or unparseable input leaves the file setting or built-in default of 80.
+In the Rust menu, `DX_MENU_ITEM_MAX_LEN` overrides the [configuration file](../configuration.md). [Native PowerShell](shell-hooks.md#native-powershell-menu) reads the file at init and the environment at completion time. A positive value caps label width for layout. Zero or less selects one column. Missing, blank or unparseable input leaves the file setting or built-in default of 80.
 
 ## Column count
 
