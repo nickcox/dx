@@ -1,0 +1,47 @@
+# Bookmarks
+
+Where named directories are stored and how lookup, completion and pruning differ.
+
+## Store location
+
+Use the first available location: `DX_BOOKMARKS_FILE`, `$XDG_DATA_HOME/dx/bookmarks.toml`, then `dx/bookmarks.toml` under the platform data directory or, failing that, the temporary directory. Blank overrides are ignored. A missing TOML file means an empty store.
+
+## Names
+
+Use one or more ASCII letters, digits, hyphens or underscores. `work_2` is valid; an empty name, `a/b`, `a.b`, `~` and names containing spaces are not.
+
+## Add or update
+
+`dx bookmarks add work [path]` stores the current directory if no path is given. It creates missing store directories and replaces any previous `work` entry. Only existing directories with UTF-8 canonical paths are accepted. Symlinks resolve to their targets.
+
+## Remove
+
+`dx bookmarks remove work` deletes the name, not the directory. An unknown or invalid name fails.
+
+## List
+
+`dx bookmarks` and `dx bookmarks list` print `name = path` in name order, one entry per line. A target that is no longer a directory gets ` (missing)`. An empty list prints nothing in plain mode.
+
+## Resolve a name
+
+[Resolution](path-resolution.md) checks the exact name only after filesystem matching fails. After a [relative or home path miss](path-resolution.md#after-a-direct-miss), the lookup uses the stripped name: `../work` and `~/work` both look up `work`. An absent name, missing target or target that became a file gives no match.
+
+## Replacing the store
+
+Writes use a temporary file in the same directory and rename it over the target. Failure before replacement leaves the previous store intact. This avoids partial reads but does not guarantee protection against power loss or concurrent updates.
+
+## Output
+
+Add prints the canonical path, remove the stored path. Success exits 0; failure reports on stderr and exits non-zero. `--json` works before or after the operation. Add and remove return one object, for example `{"name":"work","path":"/src","exists":true}`. `exists` describes the directory, even after removing the name. List and prune return arrays, including `[]`.
+
+## Complete a prefix
+
+`dx complete paths wo` can offer the target of `work` without making `dx resolve wo` resolve that bookmark. Live prefix matches follow filesystem results in name order and respect case settings. Explicit filesystem prefixes allow at most exact bookmark fallback; root-anchored queries never use bookmarks.
+
+## Prune
+
+`dx bookmarks prune` prints and removes only stale entries using list formatting. No stale entries means success with no plain output. Neither reading nor adding a bookmark implicitly prunes others.
+
+## Unreadable stores
+
+Resolution and completion load bookmarks lazily, at most once per invocation, and silently treat errors as an empty store. Explicit bookmark commands report malformed data with the store path rather than overwriting it.

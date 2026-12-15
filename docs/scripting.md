@@ -3,8 +3,9 @@
 `dx` is built to be called by scripts as well as by shell hooks. Every command
 puts its answer on stdout and its diagnostics on stderr, and never both.
 
-This page is the reference for that surface. For everyday interactive use, start
-with the [Navigation Guide](./navigation.md).
+See the [behaviour reference](./specs/README.md) for matching rules, session
+storage and shell integration. For everyday interactive use, start with the
+[Navigation Guide](./navigation.md).
 
 ## Exit Codes
 

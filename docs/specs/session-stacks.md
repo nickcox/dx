@@ -1,0 +1,47 @@
+# Session history
+
+How `dx stack` records visits and moves through them.
+
+## Storage directory
+
+Stack commands create `dx-sessions` under a non-blank `XDG_RUNTIME_DIR`, otherwise under the system temporary directory. Completion does not require creating the directory.
+
+## Session identity
+
+`dx stack push /src --session 123` uses `123.json`. A non-blank explicit ID takes priority over `DX_SESSION`. Use ASCII letters, digits, hyphens and underscores. Stack commands fail without an ID rather than guessing the parent process.
+
+## Session data
+
+A missing file means an empty session. With no current location, the saved form omits `cwd`: `{"undo":[],"redo":[]}`. After two visits it might be `{"cwd":"/b","undo":["/a"],"redo":[]}`. The nearest entry is last in each array. Invalid JSON or relative paths fail validation without replacement.
+
+A corrupt file stops history recording for that session. Shell wrappers discard push errors, history completion returns no candidates and `dx stack --clear` fails because it reads the file first. To start fresh, move the affected `<id>.json` aside or delete it. Otherwise, stale session cleanup can remove it after seven days.
+
+## Record a visit
+
+`dx stack push <path>` rejects an empty path. It joins relative input to the process directory without normalising it or checking that the destination exists. From `/cwd`, pushing `../x` stores `/cwd/../x`. The shell hooks supply absolute paths.
+
+A push moves the previous `cwd`, if present, to undo history and sets the new `cwd`. A new visit retains the newest 5,000 undo entries. Pushing the same path again prints it without adding history or clearing redo.
+
+## Go back
+
+`dx stack back` moves `cwd` to redo and restores the last undo entry. Repeated steps build forward history. `--target /absolute/path` takes as many steps as needed to reach the first occurrence. Empty history or an unreachable target fails without saving partial progress.
+
+## Go forward
+
+`dx stack forward` reverses the move, restoring the last redo entry and saving the previous location on undo. Empty redo fails. Both directions support `--target` and `--preview`; preview prints the destination without saving the move.
+
+## Start a different route
+
+After visiting A, B and C, going back to B makes C available again. Pushing D from B clears C. Pushing B instead preserves C.
+
+## File replacement
+
+Write JSON to a temporary file alongside the session file and rename it over the old version. This avoids exposing partial writes. A failed replacement leaves the old version available.
+
+## Output
+
+Push, back and forward print one absolute path and a newline on success (exit 0). Failure leaves stdout empty and reports on stderr with non-zero status. [List](stack-inspection.md) and [clear](stack-maintenance.md) are separate operations, not flags to combine with a step.
+
+## Stale sessions
+
+Reads and writes can trigger best-effort cleanup of valid session filenames older than seven days by modification time. A process checks once and a `.last-cleanup` marker normally limits scans to hourly. Metadata and removal errors do not fail the command. **Caution:** the requested session is not exempt, so even a read can remove expired history.
