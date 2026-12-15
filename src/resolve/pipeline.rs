@@ -578,6 +578,18 @@ mod tests {
         assert_eq!(roots, vec![temp.path().to_path_buf()]);
     }
 
+    #[cfg(unix)]
+    #[test]
+    fn effective_roots_keep_distinct_non_utf8_names() {
+        use std::os::unix::ffi::OsStrExt;
+
+        // Some Unix filesystems reject these names. Exercise lexical normalisation.
+        let [first, second] = [0xfe, 0xff]
+            .map(|byte| PathBuf::from("/roots").join(std::ffi::OsStr::from_bytes(&[byte])));
+        let roots = super::super::build_effective_roots(&second, std::slice::from_ref(&first));
+        assert_eq!(roots, [first, second]);
+    }
+
     #[test]
     fn effective_roots_dedup_when_cwd_already_configured() {
         let temp = test_support::temp_dir("effective-roots-dedup");

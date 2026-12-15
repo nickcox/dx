@@ -42,7 +42,7 @@ An absolute miss stays on its own root, drive or share. `/proj` can find `/proje
 
 ## Implicit current directory
 
-Search includes the current directory even without configured roots. It compares canonical paths where possible, otherwise normalised paths, before adding a root. **Possible limitation:** root keys use display strings, so distinct non-UTF-8 roots can collide.
+Search includes the current directory even without configured roots. It compares canonical paths where possible, otherwise normalised paths, before adding a root. It compares native paths, so distinct non-UTF-8 names remain separate even when they display identically.
 
 ## Which match wins
 

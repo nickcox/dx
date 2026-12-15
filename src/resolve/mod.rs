@@ -103,10 +103,8 @@ impl Resolver {
     }
 }
 
-pub(super) fn normalized_root_key(path: &Path) -> String {
-    let normalized =
-        std::fs::canonicalize(path).unwrap_or_else(|_| traversal::normalize_path(path));
-    normalized.display().to_string()
+pub(super) fn normalized_root_key(path: &Path) -> PathBuf {
+    std::fs::canonicalize(path).unwrap_or_else(|_| traversal::normalize_path(path))
 }
 
 pub(super) fn build_effective_roots(cwd: &Path, configured_roots: &[PathBuf]) -> Vec<PathBuf> {
