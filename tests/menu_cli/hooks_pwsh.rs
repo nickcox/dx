@@ -484,6 +484,79 @@ fn init_pwsh_uses_idiomatic_functions_and_restores_dot_dot_alias() {
 }
 
 #[test]
+fn pwsh_get_help_describes_functions_and_aliases_with_and_without_frecency() {
+    if !pwsh_available() {
+        return;
+    }
+
+    let script = r#"
+$ErrorActionPreference = 'Stop'
+Invoke-Expression ((& $env:CARGO_BIN_EXE_dx init pwsh | Out-String))
+
+function Assert-Help($Names, $Synopsis, $Example, $Parameters, $Description) {
+    foreach ($name in $Names) {
+        $help = Get-Help -Name $name -Full
+        if ($help.Name -ne $Names[0] -or $help.Synopsis -notlike "*$Synopsis*") {
+            throw "Unexpected help for ${name}: $($help.Synopsis)"
+        }
+        if ($Description -and $help.description.Text -notlike "*$Description*") {
+            throw "Missing description for ${name}: $Description"
+        }
+        if ($help.examples.example.code -notcontains $Example) {
+            throw "Missing example for ${name}: $Example"
+        }
+        foreach ($key in $Parameters.Keys) {
+            $paramHelp = $help.parameters.parameter | Where-Object Name -eq $key
+            if (-not ($paramHelp.description.Text -like "*$($Parameters[$key])*")) {
+                throw "Missing description for $name -$key"
+            }
+        }
+    }
+}
+
+Assert-Help Set-DxLocation,cd 'abbreviated directory names' 'cd pr/dx' @{
+    Path = 'whole abbreviated path has a unique match'
+    LiteralPath = 'without expanding wildcards'
+    PassThru = 'also returns the new location'
+    StackName = 'without changing location'
+} 'provider paths'
+$outputs = (Get-Help cd -Full).returnValues.returnValue.type.name
+if (-not ($outputs -like '*PathInfoStack*')) { throw 'Missing stack output type' }
+Assert-Help Step-Up,up,'..' 'parent directory' 'up 2' @{ Selector = 'levels to climb' }
+Assert-Help Undo-Location,back,cd- 'Moves back' 'back 2' @{ Selector = 'backwards from 1' }
+Assert-Help Redo-Location,forward,cd+ 'Moves forward' 'forward' @{
+    Selector = 'forwards from 1'
+} 'move forward one directory'
+Assert-Help Set-RecentLocation,cdr 'recently visited' "Set-RecentLocation -Query 'Client Reports'" @{
+    Query = 'most recent visit'
+} 'cdr clears the forward history'
+if ($env:DX_FRECENCY -eq '1') {
+    Assert-Help Set-FrecentLocation,cdf,z 'zoxide' "Set-FrecentLocation -Query 'client work'" @{
+        Query = 'Quote queries'
+    } 'does not record visits'
+} elseif (Get-Command -ListImported -CommandType Function,Alias | Where-Object {
+    $_.Name -in 'Set-FrecentLocation', 'cdf', 'z'
+}) {
+    throw 'Unexpected frecency command without zoxide'
+}
+"#;
+    // Override zoxide detection so both hook variants run on every host.
+    for frecency in ["0", "1"] {
+        let output = Command::new("pwsh")
+            .args(["-NoProfile", "-NonInteractive", "-Command", script])
+            .env("CARGO_BIN_EXE_dx", env!("CARGO_BIN_EXE_dx"))
+            .env("DX_FRECENCY", frecency)
+            .output()
+            .expect("pwsh should run");
+        assert!(
+            output.status.success(),
+            "Get-Help failed with DX_FRECENCY={frecency}: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+    }
+}
+
+#[test]
 fn pwsh_set_dx_location_preserves_native_binding_and_filesystem_stack_tracking() {
     if !pwsh_available() {
         return;

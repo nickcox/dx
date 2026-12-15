@@ -259,6 +259,50 @@ function __dx_set_alias {
 }
 
 function Set-DxLocation {
+    <#
+    .SYNOPSIS
+        Changes location using dx to resolve abbreviated directory names.
+    .DESCRIPTION
+        From a file system location, cd tries dx resolve for a plain path. If dx
+        cannot resolve it, PowerShell tries the original path with Set-Location.
+        Wildcards, literal paths, provider paths such as Env: and pipeline input
+        go directly to Set-Location.
+        When you move between directories, dx records the move in this session.
+    .PARAMETER Path
+        The destination path. You can shorten directory names to prefixes if
+        the whole abbreviated path has a unique match.
+        Omit the path to go home. The values - and + use PowerShell's own history.
+    .PARAMETER LiteralPath
+        The exact path to use without expanding wildcards or abbreviations.
+    .PARAMETER PassThru
+        Changes location and also returns the new location. With -StackName,
+        returns the selected stack instead.
+    .PARAMETER StackName
+        Makes the named PowerShell location stack the default in the dx module
+        without changing location. Stacks created outside the module may not
+        be visible here. This stack is separate from the dx session history.
+    .EXAMPLE
+        cd pr/dx
+
+        If pr/dx does not exist, goes to projects/dx when it is the only match
+        for pr/dx, even if other directory names also start with pr.
+    .EXAMPLE
+        Set-DxLocation -LiteralPath './release[2]' -PassThru
+
+        Enters the directory named release[2] and returns its location.
+    .INPUTS
+        System.String. You can pipe a path to this command.
+    .OUTPUTS
+        System.Management.Automation.PathInfo. Returned with -PassThru for a location.
+    .OUTPUTS
+        System.Management.Automation.PathInfoStack. Returned with -StackName and -PassThru.
+    .LINK
+        Set-Location
+    .LINK
+        Step-Up
+    .LINK
+        Undo-Location
+    #>
     [CmdletBinding(DefaultParameterSetName = 'Path')]
     param(
         [Parameter(ParameterSetName = 'Path', Position = 0, ValueFromPipeline, ValueFromPipelineByPropertyName)]
@@ -329,16 +373,95 @@ function Set-DxLocation {
 __dx_set_alias cd Set-DxLocation
 
 function Step-Up {
+    <#
+    .SYNOPSIS
+        Moves up to a parent directory.
+    .DESCRIPTION
+        Searches the ancestors of the current directory, starting with its
+        parent. Use up or .. to make the same move.
+    .PARAMETER Selector
+        The number of levels to climb, starting at 1, or a directory name or
+        path fragment to match. Omit it to move up one level.
+    .EXAMPLE
+        up 2
+
+        Moves from projects/dx/src to projects.
+    .EXAMPLE
+        Step-Up dx
+
+        Moves from projects/dx/src/hooks to projects/dx.
+    .INPUTS
+        None.
+    .OUTPUTS
+        None.
+    .LINK
+        Set-DxLocation
+    .LINK
+        Undo-Location
+    #>
     param([string]$Selector)
     __dx_nav_wrapper -Mode up -Selector $Selector
 }
 
 function Undo-Location {
+    <#
+    .SYNOPSIS
+        Moves back through this session's dx directory history.
+    .DESCRIPTION
+        Returns to a directory you visited earlier. Use back or cd- as a
+        shortcut. Redo-Location moves forward again.
+    .PARAMETER Selector
+        A position counting distinct directories backwards from 1, or a name
+        or path fragment to match. Omit it to return to the previous directory.
+    .EXAMPLE
+        back 2
+
+        Returns to the second distinct directory in the back history.
+    .EXAMPLE
+        Undo-Location docs
+
+        Goes back to the directory that best matches docs.
+    .INPUTS
+        None.
+    .OUTPUTS
+        None.
+    .LINK
+        Redo-Location
+    .LINK
+        Set-RecentLocation
+    #>
     param([string]$Selector)
     __dx_stack_wrapper -Mode back -Selector $Selector
 }
 
 function Redo-Location {
+    <#
+    .SYNOPSIS
+        Moves forward through this session's dx directory history.
+    .DESCRIPTION
+        Revisits a directory you left with Undo-Location. Both forward and cd+
+        move forward one directory by default. Recording a new visit with cd,
+        up, cdr, cdf or z clears the forward history.
+    .PARAMETER Selector
+        A position counting distinct directories forwards from 1, or a name
+        or path fragment to match. Omit it to move forward one directory.
+    .EXAMPLE
+        forward
+
+        Moves forward one directory after going back.
+    .EXAMPLE
+        Redo-Location src
+
+        Moves forward to the directory that best matches src.
+    .INPUTS
+        None.
+    .OUTPUTS
+        None.
+    .LINK
+        Undo-Location
+    .LINK
+        Set-DxLocation
+    #>
     param([string]$Selector)
     __dx_stack_wrapper -Mode forward -Selector $Selector
 }
@@ -353,6 +476,33 @@ __dx_set_alias 'cd+' Redo-Location
 __DX_PWSH_FRECENCY_WRAPPERS__
 
 function Set-RecentLocation {
+    <#
+    .SYNOPSIS
+        Goes to a recently visited directory in this dx session.
+    .DESCRIPTION
+        Searches the back history and records the move as a new visit.
+        Unlike Undo-Location, cdr clears the forward history on a new visit.
+        If nothing matches, the current location stays the same.
+    .PARAMETER Query
+        A directory name or path fragment. The most recent visit breaks ties
+        between equally good matches. Omit it to visit the previous directory.
+    .EXAMPLE
+        cdr docs
+
+        Goes to the best match for docs in this session's back history.
+    .EXAMPLE
+        Set-RecentLocation -Query 'Client Reports'
+
+        Finds a recently visited directory named Client Reports.
+    .INPUTS
+        None.
+    .OUTPUTS
+        None.
+    .LINK
+        Undo-Location
+    .LINK
+        Set-DxLocation
+    #>
     param([string]$Query)
     $target = __dx_complete_first (__dx_complete_mode -Mode recents -Word $Query)
     if ($target) {

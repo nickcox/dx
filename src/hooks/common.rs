@@ -283,18 +283,8 @@ pub fn render_pwsh_frecency_wrappers(frecency: bool) -> String {
         return String::new();
     }
 
-    r#"function Set-FrecentLocation {
-    param([string]$Query)
-    $target = __dx_complete_first (__dx_complete_mode -Mode frecents -Word $Query)
-    if ($target) {
-        __dx_push_pwd
-        __dx_set_location_native @($target)
-        if ($?) { __dx_push_pwd }
-    }
-}
-
-__dx_set_alias cdf Set-FrecentLocation
-__dx_set_alias z Set-FrecentLocation"#
+    include_str!("templates/pwsh/frecency.ps1")
+        .trim_end()
         .to_string()
 }
 
