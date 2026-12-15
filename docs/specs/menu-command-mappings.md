@@ -34,4 +34,4 @@ For a non-empty plain query, `path` and `directory` can offer resolver directori
 
 ## Multiple arguments
 
-**Possible bug:** the Rust menu is meant to replace only the active argument. It actually treats everything after the command and separating spaces up to the cursor as one query. In `cat first se`, that is `first se`, not `se`. Earlier arguments can prevent a match or be replaced. Text after the cursor is outside the range. Native PowerShell completers receive a completion word instead.
+The Rust menu completes the argument up to the cursor. In `cat first se`, it searches for `se` and leaves `first` alone. Quoted or escaped spaces stay in the argument. A space after a completed argument starts an empty query. Text after the cursor is outside the replacement range. Native PowerShell completers receive a completion word instead.

@@ -76,7 +76,7 @@ A resize event in the main input loop cancels the menu. **Possible bug:** a resi
 
 For built-in `cd` completion, every shell gets `noop` for `cd -`, an unknown flag such as `cd -x foo`, or a cursor still on `-L`, `-P` or `--`. After a recognised flag and a space, Bash, Zsh and Fish can complete the path. PowerShell still returns `noop`.
 
-Replace from `replaceStart` inclusive to `replaceEnd` exclusive. Returned offsets are bytes for Bash, Unicode scalar counts for Zsh and Fish and UTF-16 units for PowerShell. The range ends at the cursor, not the end of the word. Preserve the command and recognised `cd` flags. A command without a following space gets a space before the value. For example, with the cursor after `pr` in `cd pr --flag`, selecting `projects` gives `cd projects/ --flag`. See the [multi-argument limitation](menu-command-mappings.md).
+Replace from `replaceStart` inclusive to `replaceEnd` exclusive. Returned offsets are bytes for Bash, Unicode scalar counts for Zsh and Fish and UTF-16 units for PowerShell. The range ends at the cursor, not the end of the word. Preserve the command and recognised `cd` flags. A command without a following space gets a space before the value. For example, with the cursor after `pr` in `cd pr --flag`, selecting `projects` gives `cd projects/ --flag`. See [mapped commands with multiple arguments](menu-command-mappings.md#multiple-arguments).
 
 ## Path formatting
 

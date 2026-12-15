@@ -106,7 +106,7 @@ pub fn parse_buffer_with_override_mode(
     override_mode: Option<FilesystemCompletionKind>,
 ) -> Option<ParsedBuffer> {
     match override_mode {
-        Some(kind) => parse_buffer_for_mapped_mode(buffer, cursor, kind.into()),
+        Some(kind) => parse_buffer_for_mapped_mode(buffer, cursor, kind.into(), psreadline_mode),
         None => parse_buffer_with_mode(buffer, cursor, psreadline_mode),
     }
 }
@@ -194,10 +194,45 @@ pub fn parse_buffer_with_mode(
     })
 }
 
+/// Track the last argument's original byte range separately from its unquoted
+/// text. An open quote is normal while the user is still typing a path.
+fn mapped_argument(args: &str, pwsh: bool) -> (usize, String) {
+    let mut start = 0;
+    let mut word = String::new();
+    let mut quote = None;
+    let escape = if pwsh { '`' } else { '\\' };
+    let mut chars = args.char_indices().peekable();
+    while let Some((index, ch)) = chars.next() {
+        if quote.is_none() && ch.is_whitespace() {
+            start = index + ch.len_utf8();
+            word.clear();
+        } else if quote == Some(ch) {
+            if pwsh && chars.next_if(|&(_, next)| next == ch).is_some() {
+                word.push(ch);
+            } else {
+                quote = None;
+            }
+        } else if quote.is_none() && matches!(ch, '\'' | '"') {
+            quote = Some(ch);
+        } else if ch == escape
+            && quote != Some('\'')
+            && let Some((_, escaped)) = chars.next_if(|&(_, next)| {
+                pwsh || quote.is_none() || matches!(next, '"' | '\\' | '$' | '`')
+            })
+        {
+            word.push(escaped);
+        } else {
+            word.push(ch);
+        }
+    }
+    (start, word)
+}
+
 fn parse_buffer_for_mapped_mode(
     buffer: &str,
     cursor: usize,
     mode: MenuMode,
+    pwsh: bool,
 ) -> Option<ParsedBuffer> {
     if cursor > buffer.len() || !buffer.is_char_boundary(cursor) {
         return None;
@@ -227,25 +262,11 @@ fn parse_buffer_for_mapped_mode(
         });
     }
 
-    let after_cmd = &buffer[cmd_end_byte..cursor];
-    let ws_len = after_cmd.len() - after_cmd.trim_start().len();
-    let query_start = cmd_end_byte + ws_len;
-    let query_text = &buffer[query_start..cursor];
-    let query = if query_text.is_empty() {
-        None
-    } else {
-        let unquoted = unquote_shell_quoted(query_text);
-        if unquoted.is_empty() {
-            None
-        } else {
-            Some(unquoted)
-        }
-    };
-
+    let (start, word) = mapped_argument(&visible[cmd_end_byte..], pwsh);
     Some(ParsedBuffer {
         mode,
-        query,
-        replace_start: query_start,
+        query: (!word.is_empty()).then_some(word),
+        replace_start: cmd_end_byte + start,
         replace_end: cursor,
         needs_space_prefix: false,
     })
@@ -334,6 +355,36 @@ mod tests {
 
         assert_eq!(parsed.query.as_deref(), Some("caf\u{e9}"));
         assert_eq!(parsed.replace_end, buffer.len());
+    }
+
+    #[test]
+    fn mapped_query_only_covers_the_current_argument() {
+        for (prefix, token, query, pwsh) in [
+            ("cat α.txt ", "re", "re", false),
+            ("cat 'two words'  ", "", "", false),
+            ("cat -n ", "'my file", "my file", false),
+            ("cat first ", r"my\ file\(1\)", "my file(1)", false),
+            ("cat first ", r"'it'\''s mine'", "it's mine", false),
+            ("cat first ", r"C:\work\", r"C:\work\", true),
+            ("cat first ", "'it''s mine'", "it's mine", true),
+            ("cat first ", "my` file", "my file", true),
+        ] {
+            let line = format!("{prefix}{token} --later");
+            let cursor = prefix.len() + token.len();
+            let parsed = parse_buffer_with_override_mode(
+                &line,
+                cursor,
+                pwsh,
+                Some(FilesystemCompletionKind::File),
+            )
+            .unwrap();
+            assert_eq!(
+                &line[parsed.replace_start..parsed.replace_end],
+                token,
+                "{line}"
+            );
+            assert_eq!(parsed.query.as_deref().unwrap_or_default(), query, "{line}");
+        }
     }
 
     #[test]

@@ -64,7 +64,7 @@ Changing the environment after generation leaves existing registrations unchange
 
 ## Applying an edit
 
-Zsh, Fish and PowerShell apply the returned span, not an independently parsed argument. Bash delegates insertion to Readline. Do not rely on earlier arguments being preserved in [multi-argument mapped commands](menu-command-mappings.md).
+Zsh, Fish and PowerShell apply the span returned by `dx menu`. For [mapped commands](menu-command-mappings.md), it starts at the current argument. Bash validates the span but puts only the replacement value in `COMPREPLY`. Readline determines which word to replace, not the JSON offsets.
 
 ## PowerShell key
 
