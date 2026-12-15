@@ -18,6 +18,10 @@ cd ~/code
 Direct paths take precedence. If the path does not resolve literally, `dx`
 tries its shortening rules and configured search roots.
 
+Use `./`, `../` or `~/` to restrict both resolution and completion to the
+current, parent or home directory. For example, `../pr/so` can match
+`../projects/source`. These prefixes exclude other search roots and bookmarks.
+
 ### One segment, one level
 
 This is the rule everything else builds on: **each `/`-separated piece of your

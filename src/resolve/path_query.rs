@@ -70,10 +70,7 @@ impl<'a> PathQuery<'a> {
                 }
             }
             QueryKind::RootRelative => {}
-            QueryKind::ExplicitRelative => {
-                let _ = segments.next();
-            }
-            QueryKind::DriveRelative | QueryKind::Plain => {}
+            QueryKind::ExplicitRelative | QueryKind::DriveRelative | QueryKind::Plain => {}
         }
         segments.collect()
     }

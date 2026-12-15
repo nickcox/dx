@@ -38,11 +38,11 @@ Each segment matches one directory in order. For example, `f/b/b` can match `foo
 
 An absolute miss stays on its own root, drive or share. `/proj` can find `/projects`, not a local `projects` or a bookmark.
 
-**Possible bug:** after a direct miss, dx drops the first `./`, `../` or `~/` and searches the current directory and configured roots, not the named parent or home directory. For example, `../proj` can find `./proj-local`, while `../parento` can miss `../parentonly`. If the search fails, `../work` and `~/work` can both resolve to the `work` bookmark.
+An explicit prefix limits abbreviation matching to the directory it names: `./` starts here, `../` one level up, `../../` two levels up and `~/` at home. For example, `../proj` can find `../projects`, not `./proj-local`. These queries never search other roots or bookmarks.
 
 ## Implicit current directory
 
-Search includes the current directory even without configured roots. It compares canonical paths where possible, otherwise normalised paths, before adding a root. It compares native paths, so distinct non-UTF-8 names remain separate even when they display identically.
+For plain queries, search includes the current directory even without configured roots. It compares canonical paths where possible, otherwise normalised paths, before adding a root. It compares native paths, so distinct non-UTF-8 names remain separate even when they display identically.
 
 ## Which match wins
 

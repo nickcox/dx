@@ -36,7 +36,7 @@ pub fn resolve_direct(cwd: &Path, query: PathQuery<'_>) -> Result<Option<PathBuf
     Ok(path.map(|path| normalize_path(&path)))
 }
 
-fn resolve_home(query: &str) -> Option<PathBuf> {
+pub(super) fn resolve_home(query: &str) -> Option<PathBuf> {
     let home = std::env::var_os("HOME")
         .filter(|value| !value.is_empty())
         .map(PathBuf::from)

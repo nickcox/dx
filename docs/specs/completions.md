@@ -28,7 +28,7 @@ The [resolver’s matching rules](path-resolution.md) also apply during abbrevia
 
 ## Current directory
 
-The current directory participates in root searches even if the configured list is empty. A normalised duplicate does not add a second result.
+Plain queries search the current directory even if the configured list is empty. With `./`, `../` or `~/`, abbreviations are limited to the indicated directory and never match bookmarks. A normalised duplicate does not add a second result.
 
 ## Ancestors
 

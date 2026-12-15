@@ -34,7 +34,7 @@ For non-path-like tokens, handlers immediately return native command-not-found b
 - `dx` never changes the shell process directory itself; it only returns paths/state transitions.
 - For `/`, `./`, `../`, `~`, and `~/` prefixes, `dx resolve` tries direct filesystem resolution first.
 - For leading `/` misses, fallback resolution remains rooted at `/` (root-anchored semantics).
-- For `./`, `../`, `~`, and `~/` misses, the prefix is stripped and lookup continues through the standard root-based abbreviation/fallback behavior.
+- For `./`, `../` and `~/` misses, abbreviations stay under the indicated directory. Other search roots and bookmarks do not participate.
 - If `dx resolve` fails, wrappers fall back to native `cd` behavior with original arguments.
 
 ## Navigation Wrapper Contract

@@ -1,25 +1,19 @@
 //! `Resolver::resolve`: the precedence chain from raw query to one directory.
 
 use super::{
-    FilesystemPrefixFallback, ResolveError, ResolveQuery, ResolveResult, Resolver,
-    prepare_candidates, prepare_search_query, resolve_search_candidates, traversal,
-    traversal::OnIoError,
+    ResolveError, ResolveQuery, ResolveResult, Resolver, prepare_candidates, prepare_search_query,
+    resolve_search_candidates, traversal, traversal::OnIoError,
 };
 
 impl Resolver {
     pub fn resolve(&self, query: ResolveQuery<'_>) -> Result<ResolveResult, ResolveError> {
-        let prepared = prepare_search_query(
-            query.cwd,
-            &self.search_roots,
-            query.raw,
-            FilesystemPrefixFallback::DirectResolutionOnly,
-        )?;
+        let prepared = prepare_search_query(query.cwd, &self.search_roots, query.raw)?;
 
         if let Some(path) = prepared.direct_dir {
             return Ok(ResolveResult { path });
         }
 
-        if prepared.fallback_policy.allow_step_up
+        if prepared.is_plain
             && let Some(path) = traversal::resolve_step_up(query.cwd, &prepared.effective_query)
         {
             return Ok(ResolveResult { path });
@@ -28,14 +22,14 @@ impl Resolver {
         // Resolution must not silently drop candidates it could not read: a
         // narrowed set could turn a genuine ambiguity into a confident answer.
         let mut candidates = resolve_search_candidates(
-            &prepared.fallback_policy.effective_roots,
+            &prepared.effective_roots,
             &prepared.effective_query,
             self.case_sensitive,
             OnIoError::Propagate,
         )?;
 
         if candidates.is_empty() {
-            if prepared.fallback_policy.allow_bookmark_lookup
+            if prepared.is_plain
                 && let Some(path) = self.bookmarks.get(&prepared.effective_query)
             {
                 return Ok(ResolveResult { path });
@@ -254,43 +248,58 @@ mod tests {
     }
 
     #[test]
-    fn resolve_dot_slash_direct_miss_falls_back_to_abbreviation() {
-        let temp = test_support::temp_dir("resolve-dot-slash-fallback");
-        let root = temp.path().join("root");
-        let target = root.join("no-local-hit").join("project");
-        fs::create_dir_all(&target).expect("create fallback target");
-
-        let resolver = create_resolver_with_roots_and_bookmarks(vec![root]);
-        let query = ResolveQuery {
-            raw: "./no-local-hit/pro",
-            cwd: temp.path(),
-        };
-
-        let result = resolver.resolve(query).expect("fallback should resolve");
-        assert_eq!(result.path, target);
+    fn explicit_prefixes_anchor_abbreviations_for_resolution_and_completion() {
+        let temp = test_support::temp_dir("explicit-prefixes");
+        let mut process = test_support::ScopedProcess::new();
+        let parent = temp.path().join("parent");
+        let cwd = parent.join("cwd");
+        let home = temp.path().join("home");
+        process.set("HOME", &home);
+        let root = temp.path().join("configured");
+        for base in [&cwd, &parent, &home, temp.path(), &root] {
+            fs::create_dir_all(base.join("projects").join("source")).unwrap();
+        }
+        let resolver = create_resolver_with_roots(vec![root]);
+        for (raw, base) in [
+            ("./pr/so", cwd.as_path()),
+            ("../pr/so", &parent),
+            ("~/pr/so", &home),
+            ("../../pr/so", temp.path()),
+        ] {
+            let expected = base.join("projects").join("source");
+            let resolved = resolver.resolve(ResolveQuery { raw, cwd: &cwd }).unwrap();
+            assert_eq!(resolved.path, expected, "{raw}");
+            let completed =
+                resolver.collect_completion_candidates_with_limit_and_cwd(raw, None, Some(&cwd));
+            assert_eq!(completed.paths, [expected], "{raw}");
+        }
     }
 
     #[test]
-    fn resolve_tilde_slash_direct_miss_falls_back_to_abbreviation() {
-        let temp = test_support::temp_dir("resolve-tilde-slash-fallback");
+    fn explicit_prefixes_never_fall_back_to_bookmarks() {
+        let temp = test_support::temp_dir("explicit-bookmark");
         let mut process = test_support::ScopedProcess::new();
-        let home = temp.path().join("home");
-        fs::create_dir_all(&home).expect("create home");
-
-        let root = temp.path().join("root");
-        let target = root.join("no-home-hit").join("project");
-        fs::create_dir_all(&target).expect("create fallback target");
-
-        process.set("HOME", &home);
-
-        let resolver = create_resolver_with_roots_and_bookmarks(vec![root]);
-        let query = ResolveQuery {
-            raw: "~/no-home-hit/pro",
-            cwd: temp.path(),
-        };
-
-        let result = resolver.resolve(query).expect("fallback should resolve");
-        assert_eq!(result.path, target);
+        process.set("HOME", temp.path());
+        let cwd = temp.path().join("cwd");
+        fs::create_dir(&cwd).unwrap();
+        let resolver =
+            Resolver::with_bookmarks(AppConfig::default(), AlwaysBookmarked(cwd.clone()));
+        for raw in ["./work", "../work", "~/work"] {
+            assert!(
+                matches!(
+                    resolver.resolve(ResolveQuery { raw, cwd: &cwd }),
+                    Err(ResolveError::NotFound)
+                ),
+                "{raw}"
+            );
+            assert!(
+                resolver
+                    .collect_completion_candidates_with_limit_and_cwd(raw, None, Some(&cwd))
+                    .paths
+                    .is_empty(),
+                "{raw}"
+            );
+        }
     }
 
     #[test]

@@ -26,16 +26,16 @@ These contracts apply to Bash, Zsh, Fish and PowerShell. Rust resolves paths, se
 - `dx resolve <query>`
 - For queries starting with `/`, `./`, `../`, `~`, or `~/`, resolution first uses filesystem/direct-path semantics.
 - For leading `/` queries: if direct resolution misses, abbreviation/fallback remains rooted at `/` (filesystem root semantics), without generic search-root/cwd fallback.
-- For `./`, `../`, `~`, and `~/`: if direct resolution misses, the prefix is stripped and resolution continues through root-based abbreviation/fallback and bookmark lookup.
-- If prefix stripping leaves an empty query (for example `~/` when HOME target is missing), resolution remains unresolved.
+- For `./`, `../` and `~/`, abbreviate only under the indicated directory. Do not try other roots, step-up aliases or bookmarks.
+- After a direct miss, resolution reports `PathNotFound` if it cannot determine the home directory for a home-relative query or there is no name left to abbreviate (for example `~/` when the home directory does not exist).
 
 ## 3.2 Completions
 
 - `dx complete paths [query]`
 - For `paths` queries starting with `/`, `./`, `../`, `~`, or `~/`, completion first uses filesystem/direct-path semantics; if that pass has matches, they are returned.
 - For leading `/` queries with no expansion results, abbreviation/fallback completion remains rooted at `/` (filesystem root semantics) rather than using generic search roots/cwd injection.
-- For `./`, `../`, `~`, and `~/` with no expansion results, the prefix is stripped and completion continues through root-based abbreviation/fallback.
-- If prefix stripping leaves an empty query (for example `~/` when HOME target is missing), `paths` completion returns no candidates.
+- For `./`, `../` and `~/` with no expansion results, completion searches for abbreviations only under the indicated directory, without bookmarks.
+- If direct expansion finds nothing and the home directory cannot be determined for a home-relative query, or there is no remaining name to abbreviate, `paths` returns no candidates. It does not search elsewhere.
 - `dx complete ancestors [query]`
 - `dx complete frecents [query]`
 - `dx complete recents [query]`

@@ -7,8 +7,8 @@ use std::path::{Path, PathBuf};
 use crate::common;
 
 use super::{
-    CompletionCandidates, FilesystemPrefixFallback, Resolver, path_query::PathQuery, precedence,
-    prepare_candidates, prepare_search_query, resolve_search_candidates, traversal,
+    CompletionCandidates, Resolver, path_query::PathQuery, precedence, prepare_candidates,
+    prepare_search_query, resolve_search_candidates, traversal,
 };
 
 impl Resolver {
@@ -40,7 +40,6 @@ impl Resolver {
             return CompletionCandidates::empty();
         }
         let query = PathQuery::new(raw_query);
-        let explicit_filesystem_prefix = query.is_filesystem_prefix();
 
         let effective_cwd = match cwd {
             Some(path) => path.to_path_buf(),
@@ -69,12 +68,7 @@ impl Resolver {
             }
         }
 
-        let prepared = match prepare_search_query(
-            &effective_cwd,
-            &self.search_roots,
-            raw_query,
-            FilesystemPrefixFallback::AlwaysForFilesystemPrefix,
-        ) {
+        let prepared = match prepare_search_query(&effective_cwd, &self.search_roots, raw_query) {
             Ok(value) => value,
             // Every failure yields what was collected so far. Listed exhaustively
             // rather than `Err(_)` so a new variant has to be considered here.
@@ -96,15 +90,14 @@ impl Resolver {
 
         let probe_limit = limit.map(|value| value.saturating_add(1));
 
-        if !explicit_filesystem_prefix
+        if prepared.is_plain
             && let Some(path) = prepared.direct_dir
-            && prepared.fallback_policy.allow_direct_injection()
             && path.is_dir()
         {
             common::push_unique(&mut output, &mut seen, path);
         }
 
-        if prepared.fallback_policy.allow_step_up
+        if prepared.is_plain
             && let Some(path) =
                 traversal::resolve_step_up(&effective_cwd, &prepared.effective_query)
             && path.is_dir()
@@ -116,7 +109,7 @@ impl Resolver {
         // unreadable directory is skipped instead of failing the whole query.
         // `Skip` never returns `Err`, hence the default.
         let mut search_candidates = resolve_search_candidates(
-            &prepared.fallback_policy.effective_roots,
+            &prepared.effective_roots,
             &prepared.effective_query,
             self.case_sensitive,
             traversal::OnIoError::Skip,
@@ -127,23 +120,13 @@ impl Resolver {
             common::push_unique(&mut output, &mut seen, candidate);
         }
 
-        // Bookmarks come last: a directory the user can see beats a name only
-        // they remember. Prefix matching is confined to plain queries, so an
-        // explicit filesystem prefix (`./x`, `~/x`) keeps the exact-match
-        // behaviour it has always had; a root-anchored query never gets here at
-        // all, because its policy forbids bookmark lookup.
-        if prepared.fallback_policy.allow_bookmark_lookup {
-            if explicit_filesystem_prefix {
-                if let Some(path) = self.bookmarks.get(&prepared.effective_query) {
-                    common::push_unique(&mut output, &mut seen, path);
-                }
-            } else {
-                for path in self
-                    .bookmarks
-                    .prefix_matches(&prepared.effective_query, self.case_sensitive)
-                {
-                    common::push_unique(&mut output, &mut seen, path);
-                }
+        // Only plain queries can match bookmarks, after filesystem candidates.
+        if prepared.is_plain {
+            for path in self
+                .bookmarks
+                .prefix_matches(&prepared.effective_query, self.case_sensitive)
+            {
+                common::push_unique(&mut output, &mut seen, path);
             }
         }
 
@@ -368,26 +351,23 @@ mod tests {
     }
 
     #[test]
-    fn filesystem_prefix_query_does_not_prefix_match_bookmarks() {
+    fn filesystem_prefix_query_excludes_even_exact_bookmarks() {
         let temp = test_support::temp_dir("complete-bookmark-fs-prefix");
         let mut process = test_support::ScopedProcess::new();
         let cwd = temp.path().join("cwd");
         let target = temp.path().join("acme");
         fs::create_dir_all(&cwd).expect("create cwd");
         fs::create_dir_all(&target).expect("create target");
-        let targets = write_bookmarks(&mut process, temp.path(), &[("work", &target)]);
+        write_bookmarks(&mut process, temp.path(), &[("work", &target)]);
 
         let resolver = create_resolver_with_roots_and_bookmarks(vec![]);
-
-        // An explicit filesystem prefix keeps the exact-match behaviour it has
-        // always had, rather than gaining prefix matching.
         let prefix =
             resolver.collect_completion_candidates_with_limit_and_cwd("./wo", None, Some(&cwd));
         assert!(prefix.paths.is_empty());
 
         let exact =
             resolver.collect_completion_candidates_with_limit_and_cwd("./work", None, Some(&cwd));
-        assert_eq!(exact.paths, targets);
+        assert!(exact.paths.is_empty());
     }
 
     #[test]
@@ -452,7 +432,7 @@ mod tests {
     }
 
     #[test]
-    fn completion_dot_slash_empty_filesystem_falls_back_to_abbreviation() {
+    fn completion_dot_slash_excludes_configured_roots() {
         let temp = test_support::temp_dir("complete-dot-slash-fallback");
         let mut process = test_support::ScopedProcess::new();
         let root = temp.path().join("root");
@@ -465,11 +445,11 @@ mod tests {
 
         let out = resolver.collect_completion_candidates("./no-local-hit/pro");
 
-        assert!(out.contains(&target));
+        assert!(out.is_empty());
     }
 
     #[test]
-    fn completion_tilde_slash_empty_filesystem_falls_back_to_abbreviation() {
+    fn completion_tilde_slash_excludes_configured_roots() {
         let temp = test_support::temp_dir("complete-tilde-slash-fallback");
         let mut process = test_support::ScopedProcess::new();
         let home = temp.path().join("home");
@@ -485,32 +465,29 @@ mod tests {
         let resolver = create_resolver_with_roots_and_bookmarks(vec![root]);
         let out = resolver.collect_completion_candidates("~/no-home-hit/pro");
 
-        assert!(out.contains(&target));
+        assert!(out.is_empty());
     }
 
     #[test]
-    fn completion_matches_resolve_for_dot_slash_prefix_fallback_target() {
+    fn completion_matches_resolution_for_a_local_abbreviation() {
         let temp = test_support::temp_dir("complete-resolve-prefix-parity");
         let _process = test_support::ScopedProcess::new();
-        let root = temp.path().join("root");
-        let target = root.join("no-local-hit").join("project");
-        fs::create_dir_all(&target).expect("create fallback target");
+        let target = temp.path().join("source").join("project");
+        fs::create_dir_all(&target).expect("create local project");
 
-        let resolver = create_resolver_with_roots_and_bookmarks(vec![root]);
-
+        let resolver = create_resolver_with_roots_and_bookmarks(vec![]);
+        let raw = "./so/pro";
         let resolved = resolver
             .resolve(super::super::ResolveQuery {
-                raw: "./no-local-hit/pro",
+                raw,
                 cwd: temp.path(),
             })
             .expect("resolve should succeed");
-        let completed = resolver.collect_completion_candidates_with_limit_and_cwd(
-            "./no-local-hit/pro",
-            None,
-            Some(temp.path()),
-        );
+        let completed =
+            resolver.collect_completion_candidates_with_limit_and_cwd(raw, None, Some(temp.path()));
 
-        assert!(completed.paths.contains(&resolved.path));
+        assert_eq!(resolved.path, target);
+        assert_eq!(completed.paths, [resolved.path]);
     }
 
     #[test]

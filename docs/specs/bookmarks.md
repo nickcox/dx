@@ -24,7 +24,7 @@ Use one or more ASCII letters, digits, hyphens or underscores. `work_2` is valid
 
 ## Resolve a name
 
-[Resolution](path-resolution.md) checks the exact name only after filesystem matching fails. After a [relative or home path miss](path-resolution.md#after-a-direct-miss), the lookup uses the stripped name: `../work` and `~/work` both look up `work`. An absent name, missing target or target that became a file gives no match.
+[Resolution](path-resolution.md) checks the exact name only after filesystem matching fails. An [explicit filesystem prefix](path-resolution.md#after-a-direct-miss) rules out bookmarks: `../work` and `~/work` never look up `work`. An absent name, missing target or target that became a file gives no match.
 
 ## Replacing the store
 
@@ -36,7 +36,7 @@ Add prints the canonical path, remove the stored path. Success exits 0; failure 
 
 ## Complete a prefix
 
-`dx complete paths wo` can offer the target of `work` without making `dx resolve wo` resolve that bookmark. Live prefix matches follow filesystem results in name order and respect case settings. Explicit filesystem prefixes allow at most exact bookmark fallback; root-anchored queries never use bookmarks.
+`dx complete paths wo` can offer the target of `work` without making `dx resolve wo` resolve that bookmark. Live prefix matches follow filesystem results in name order and respect case settings. Explicit filesystem queries exclude bookmarks, even exact names.
 
 ## Prune
 

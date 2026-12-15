@@ -139,69 +139,39 @@ pub(super) fn prepare_candidates(candidates: &mut Vec<PathBuf>, max: Option<usiz
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum FilesystemPrefixFallback {
-    DirectResolutionOnly,
-    AlwaysForFilesystemPrefix,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum FallbackScope {
-    Standard,
-    RootAnchored,
-}
-
-#[derive(Debug, Clone)]
-pub(super) struct FallbackPolicy {
-    pub effective_roots: Vec<PathBuf>,
-    pub allow_step_up: bool,
-    pub allow_bookmark_lookup: bool,
-}
-
-impl FallbackPolicy {
-    pub fn from_query_context(
-        cwd: &Path,
-        configured_roots: &[PathBuf],
-        query: path_query::PathQuery<'_>,
-        uses_prefix_fallback: bool,
-    ) -> Self {
-        let scope = if uses_prefix_fallback && query.root_anchor(cwd).is_some() {
-            FallbackScope::RootAnchored
-        } else {
-            FallbackScope::Standard
-        };
-
-        match scope {
-            FallbackScope::Standard => Self {
-                effective_roots: build_effective_roots(cwd, configured_roots),
-                allow_step_up: true,
-                allow_bookmark_lookup: true,
-            },
-            FallbackScope::RootAnchored => Self {
-                effective_roots: vec![query.root_anchor(cwd).expect("root-anchored query")],
-                allow_step_up: false,
-                allow_bookmark_lookup: false,
-            },
+/// Keep leading traversal components in the search root, not in the list of
+/// names to abbreviate. A missing home directory cannot fall back to cwd.
+fn anchored_search(cwd: &Path, query: path_query::PathQuery<'_>) -> Option<(PathBuf, String)> {
+    use path_query::QueryKind;
+    let mut root = match query.kind {
+        QueryKind::Home => precedence::resolve_home("~")?,
+        QueryKind::ExplicitRelative => cwd.to_path_buf(),
+        QueryKind::Absolute | QueryKind::RootRelative => query.root_anchor(cwd)?,
+        QueryKind::Plain | QueryKind::DriveRelative => return None,
+    };
+    let segments = query.fallback_segments();
+    let mut rest = segments.as_slice();
+    while let [head @ ("." | ".."), tail @ ..] = rest {
+        if *head == ".." {
+            root.pop();
         }
+        rest = tail;
     }
-
-    pub fn allow_direct_injection(&self) -> bool {
-        self.allow_step_up
-    }
+    (!rest.is_empty()).then(|| (root, rest.join(std::path::MAIN_SEPARATOR_STR)))
 }
 
 #[derive(Debug, Clone)]
 pub(super) struct PreparedQuery {
     pub effective_query: String,
     pub direct_dir: Option<PathBuf>,
-    pub fallback_policy: FallbackPolicy,
+    pub effective_roots: Vec<PathBuf>,
+    pub is_plain: bool,
 }
 
 pub(super) fn prepare_search_query(
     cwd: &Path,
     configured_roots: &[PathBuf],
     raw_query: &str,
-    prefix_fallback: FilesystemPrefixFallback,
 ) -> Result<PreparedQuery, ResolveError> {
     if raw_query.is_empty() {
         return Err(ResolveError::EmptyQuery);
@@ -212,8 +182,6 @@ pub(super) fn prepare_search_query(
         return Err(ResolveError::DriveRelativePath(raw_query.to_string()));
     }
 
-    let mut effective_query = raw_query.to_string();
-    let mut uses_prefix_fallback = false;
     let mut direct_dir = None;
 
     #[cfg(windows)]
@@ -240,36 +208,30 @@ pub(super) fn prepare_search_query(
         };
         if is_dir {
             direct_dir = Some(path);
-        } else if query.is_filesystem_prefix() {
-            effective_query = query
-                .fallback_segments()
-                .join(std::path::MAIN_SEPARATOR_STR);
-            if effective_query.is_empty() {
-                return Err(ResolveError::PathNotFound(path.display().to_string()));
-            }
-            uses_prefix_fallback = true;
-        } else {
+        } else if !query.is_filesystem_prefix() {
             return Err(ResolveError::PathNotFound(path.display().to_string()));
         }
-    } else if prefix_fallback == FilesystemPrefixFallback::AlwaysForFilesystemPrefix
-        && query.is_filesystem_prefix()
-    {
-        effective_query = query
-            .fallback_segments()
-            .join(std::path::MAIN_SEPARATOR_STR);
-        if effective_query.is_empty() {
-            return Err(ResolveError::PathNotFound(raw_query.to_string()));
-        }
-        uses_prefix_fallback = true;
     }
 
-    let fallback_policy =
-        FallbackPolicy::from_query_context(cwd, configured_roots, query, uses_prefix_fallback);
-
+    let is_plain = query.kind == path_query::QueryKind::Plain;
+    let (effective_roots, effective_query) = if is_plain {
+        (
+            build_effective_roots(cwd, configured_roots),
+            raw_query.to_string(),
+        )
+    } else if direct_dir.is_some() {
+        // Resolution returns this directory. Completion already listed it.
+        (Vec::new(), String::new())
+    } else {
+        let (root, rest) = anchored_search(cwd, query)
+            .ok_or_else(|| ResolveError::PathNotFound(raw_query.to_string()))?;
+        (vec![root], rest)
+    };
     Ok(PreparedQuery {
         effective_query,
         direct_dir,
-        fallback_policy,
+        effective_roots,
+        is_plain,
     })
 }
 
