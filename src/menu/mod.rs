@@ -36,49 +36,69 @@ pub fn source_candidates_with_meta(
     cwd: Option<&std::path::Path>,
     limit: Option<usize>,
 ) -> CompletionCandidates {
+    // Filesystem sources can stop scanning at their own limit. For the other
+    // modes we need to exclude the cwd before counting results.
+    let (source_limit, menu_limit, excluded) = if mode.needs_cwd_filtering() {
+        (None, limit, cwd)
+    } else {
+        (limit, None, None)
+    };
     let raw_meta = match mode {
         MenuMode::Completion(CompletionMode::Paths) => resolver
-            .collect_completion_candidates_with_limit_and_cwd(query.unwrap_or(""), limit, cwd),
+            .collect_completion_candidates_with_limit_and_cwd(
+                query.unwrap_or(""),
+                source_limit,
+                cwd,
+            ),
         MenuMode::Completion(CompletionMode::Ancestors) => {
-            CompletionCandidates::limited(ancestors::complete(query), limit)
+            CompletionCandidates::limited(ancestors::complete(query), source_limit)
         }
         MenuMode::Completion(CompletionMode::Frecents) => {
             let provider = ZoxideProvider::default();
-            CompletionCandidates::limited(complete::complete_frecents(&provider, query), limit)
+            CompletionCandidates::limited(
+                complete::complete_frecents(&provider, query),
+                source_limit,
+            )
         }
         MenuMode::Completion(CompletionMode::Recents) => {
-            CompletionCandidates::limited(recents_mode::complete(session, query), limit)
+            CompletionCandidates::limited(recents_mode::complete(session, query), source_limit)
         }
-        MenuMode::Completion(CompletionMode::Stack(direction)) => {
-            CompletionCandidates::limited(stack_mode::complete(session, direction, query), limit)
-        }
+        MenuMode::Completion(CompletionMode::Stack(direction)) => CompletionCandidates::limited(
+            stack_mode::complete(session, direction, query),
+            source_limit,
+        ),
         MenuMode::Path => complete::filesystem::complete(
             resolver,
             query,
             cwd,
-            limit,
+            source_limit,
             FilesystemCompletionKind::Path,
         ),
         MenuMode::Directory => complete::filesystem::complete(
             resolver,
             query,
             cwd,
-            limit,
+            source_limit,
             FilesystemCompletionKind::Directory,
         ),
         MenuMode::File => complete::filesystem::complete(
             resolver,
             query,
             cwd,
-            limit,
+            source_limit,
             FilesystemCompletionKind::File,
         ),
     };
 
-    let canonical_cwd = mode
-        .needs_cwd_filtering()
-        .then(|| cwd.and_then(|p| std::fs::canonicalize(p).ok()))
-        .flatten();
+    filter_candidates(raw_meta, excluded, menu_limit)
+}
+
+fn filter_candidates(
+    raw_meta: CompletionCandidates,
+    excluded: Option<&std::path::Path>,
+    limit: Option<usize>,
+) -> CompletionCandidates {
+    let canonical_cwd = excluded.and_then(|p| std::fs::canonicalize(p).ok());
 
     let mut seen = HashSet::new();
     let mut filtered = Vec::new();
@@ -94,6 +114,12 @@ pub fn source_candidates_with_meta(
             }
         }
         if seen.insert(p.clone()) {
+            if limit == Some(filtered.len()) {
+                return CompletionCandidates {
+                    paths: filtered,
+                    has_more: true,
+                };
+            }
             filtered.push(p);
         }
     }
@@ -115,6 +141,82 @@ mod tests {
     use crate::test_support;
 
     use super::{MenuMode, source_candidates_with_meta};
+
+    #[test]
+    fn duplicate_results_do_not_hide_later_paths_or_imply_overflow() {
+        let ranked = ["b", "b", "a", "a", "c"];
+        for limit in [1, 2] {
+            for extra in [0, 1] {
+                let paths = ranked[..2 * limit + extra]
+                    .iter()
+                    .map(PathBuf::from)
+                    .collect();
+                let raw = super::CompletionCandidates::limited(paths, None);
+                let result = super::filter_candidates(raw, None, Some(limit));
+                assert_eq!(
+                    result.paths,
+                    [PathBuf::from("b"), PathBuf::from("a")][..limit]
+                );
+                assert_eq!(result.has_more, extra == 1);
+            }
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn session_menu_limits_count_only_distinct_destinations_on_each_query() {
+        use crate::complete::StackDirection;
+        use crate::stacks::{SessionStack, storage};
+
+        let temp = test_support::temp_dir("menu-limits");
+        let mut process = test_support::ScopedProcess::new();
+        process.set("XDG_RUNTIME_DIR", temp.path());
+        let cwd = temp.path().join("match-current");
+        let alias = temp.path().join("match-alias");
+        fs::create_dir(&cwd).unwrap();
+        std::os::unix::fs::symlink(&cwd, &alias).unwrap();
+        let first = temp.path().join("match-projects");
+        let second = temp.path().join("other");
+        let visits = vec![
+            second.clone(),
+            first.clone(),
+            first.clone(),
+            alias,
+            cwd.clone(),
+        ];
+        let stack = SessionStack {
+            cwd: Some(cwd.clone()),
+            undo: visits.clone(),
+            redo: visits,
+        };
+        storage::write_session(&storage::ensure_session_dir().unwrap(), "limits", &stack).unwrap();
+        let resolver = Resolver::without_bookmarks(AppConfig::default());
+        for mode in [
+            CompletionMode::Recents,
+            CompletionMode::Stack(StackDirection::Back),
+            CompletionMode::Stack(StackDirection::Forward),
+        ] {
+            let query = |text, limit| {
+                source_candidates_with_meta(
+                    &resolver,
+                    MenuMode::Completion(mode),
+                    text,
+                    Some("limits"),
+                    Some(&cwd),
+                    Some(limit),
+                )
+            };
+            let one = query(None, 1);
+            assert_eq!(one.paths, std::slice::from_ref(&first));
+            assert!(one.has_more);
+            let two = query(None, 2);
+            assert_eq!(two.paths, [first.clone(), second.clone()]);
+            assert!(!two.has_more);
+            let refined = query(Some("match-"), 1);
+            assert_eq!(refined.paths, std::slice::from_ref(&first));
+            assert!(!refined.has_more);
+        }
+    }
 
     #[test]
     fn mixed_case_path_order_menu_paths_matches_completion_order() {
