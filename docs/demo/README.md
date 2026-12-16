@@ -4,7 +4,7 @@ This directory contains the reproducible source for the animated menu demo.
 
 ## Files
 
-- `setup.zsh` creates an isolated directory fixture and loads menu-enabled Zsh
+- `setup.zsh` creates a directory fixture and loads menu-enabled Zsh
   hooks.
 - `menu-demo.tape` records a large scrollable two-column path menu, filtering,
   abbreviated `cd` commands, and menu-driven `cd-` / `cd+` traversal with VHS.
@@ -12,41 +12,40 @@ This directory contains the reproducible source for the animated menu demo.
 
 The fixture uses `${DX_DEMO_ROOT:-${TMPDIR:-/tmp}/dx-menu-demo}` and stores
 session data under a separate `dx-menu-demo-state` directory. Both locations
-are deleted and rebuilt for each recording. Set `DX_DEMO_ROOT` to a path ending
-in `dx-menu-demo` when the generated animation should use a stable display path.
+are **recursively deleted** and rebuilt for each recording. The state path is
+`${TMPDIR:-/tmp}/dx-menu-demo-state` even when `DX_DEMO_ROOT` is set. The
+suffix checks do not establish ownership. Never reuse a shared or predictable
+location. The script does not isolate config or bookmarks by itself.
 
 ## Generate
 
-Install [VHS](https://github.com/charmbracelet/vhs), build an optimized `dx`,
-then run from the repository root:
+With [VHS](https://github.com/charmbracelet/vhs) and Zsh on `PATH`, run the
+whole block from the repository root in Bash. It gives the recording a fresh
+private parent, an empty home for Zsh startup files and separate dx settings.
+It overwrites `docs/assets/menu-demo.gif`. Do not source `setup.zsh` in your
+normal shell.
 
 ```bash
-cargo build --release
-DX_DEMO_BIN=target/release/dx vhs docs/demo/menu-demo.tape
+(
+  set -eu
+  cargo build --release
+  umask 077
+  base=$(mktemp -d /tmp/dx-recording.XXXXXXXX)
+  printf 'Recording data: %s\n' "$base"
+  mkdir "$base/home"
+  : > "$base/config.toml"
+  env -i PATH="$PATH" HOME="$base/home" ZDOTDIR="$base/home" \
+    TMPDIR="$base" DX_DEMO_ROOT="$base/dx-menu-demo" \
+    DX_CONFIG="$base/config.toml" DX_BOOKMARKS_FILE="$base/bookmarks.toml" \
+    DX_DEMO_BIN="$PWD/target/release/dx" vhs docs/demo/menu-demo.tape
+)
 ```
 
-If `dx` is already installed on `PATH`, omit `DX_DEMO_BIN`:
+The private directory remains after recording. Review the GIF for personal
+paths before sharing. If using an installed `dx`, replace the binary path
+inside the block with its absolute path. Keep the isolation settings.
 
-```bash
-vhs docs/demo/menu-demo.tape
-```
-
-Nix can run VHS without a global installation:
-
-```bash
-DX_DEMO_BIN=target/release/dx nix run nixpkgs#vhs -- docs/demo/menu-demo.tape
-```
-
-On macOS, `/Users/Shared` provides a stable path without exposing a username or
-the `/private/tmp` alias in the recording:
-
-```bash
-DX_DEMO_BIN=target/release/dx \
-  DX_DEMO_ROOT=/Users/Shared/dx-menu-demo \
-  nix run nixpkgs#vhs -- docs/demo/menu-demo.tape
-```
-
-Optionally optimize the generated file with gifsicle:
+Optionally optimise the generated file with gifsicle:
 
 ```bash
 gifsicle --batch -O3 docs/assets/menu-demo.gif
