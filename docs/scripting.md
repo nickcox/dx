@@ -1,7 +1,8 @@
 # Scripting
 
-`dx` is built to be called by scripts as well as by shell hooks. Every command
-puts its answer on stdout and its diagnostics on stderr, and never both.
+Check the exit status and read stdout according to the command and output mode.
+For `dx resolve`, only `--list` and `--json` report ambiguity on stdout.
+Plain mode reports it on stderr.
 
 See the [behaviour reference](./specs/README.md) for matching rules, session
 storage and shell integration. For everyday interactive use, start with the
@@ -26,12 +27,12 @@ To tell ambiguity from a hard failure without parsing anything:
 
 ## Output Streams
 
-stdout is the machine channel and stderr is for humans. A command never writes
-to both.
+Keep stderr separate when capturing stdout. For example, `dx init bash
+--command-not-found` prints a script on stdout and a warning on stderr.
+`dx menu` can write debug traces to stderr alongside an action on stdout.
 
-Plain output is one absolute path per line, newline-terminated. An empty result
-produces no bytes at all, not a blank line. JSON output is one document
-terminated by exactly one newline; an empty completion result is `[]`.
+For `dx resolve`, use the table below rather than testing whether stderr is
+empty. In particular, `--json` can report both ambiguity and a miss on stdout.
 
 ## dx resolve
 
@@ -54,7 +55,8 @@ A miss has nothing to list, so it still reports on stderr.
 
 ### --json
 
-Prints one object. All four keys are always present:
+Success, ambiguity and an exhausted search each produce one object with all
+four keys. Here is one example per outcome:
 
 ```json
 {"status":"ok","reason":null,"path":"/home/me/projects/dx","candidates":null}
@@ -69,15 +71,16 @@ Prints one object. All four keys are always present:
 | `path` | absolute path string, or `null` |
 | `candidates` | array of path strings, or `null` |
 
-Only ambiguity and not-found have a JSON representation. Any other failure — an
-unreadable directory, an unsupported drive-relative query — produces empty
-stdout and a stderr diagnostic even under `--json`.
+Other failures, including configuration errors and a missing explicit path
+with no name left to abbreviate, leave stdout empty and report on stderr
+even under `--json`. See [path resolution](./specs/path-resolution.md).
 
-The full matrix:
+For the three represented outcomes:
 
 | Query | Mode | Exit | stdout | stderr |
 |---|---|---|---|---|
-| resolves | any | `0` | the path | empty |
+| resolves | plain or `--list` | `0` | the path | empty |
+| resolves | `--json` | `0` | JSON | empty |
 | ambiguous | plain | `1` | empty | diagnostic |
 | ambiguous | `--list` | `1` | candidates | empty |
 | ambiguous | `--json` | `1` | JSON | empty |
@@ -87,13 +90,15 @@ The full matrix:
 
 ## dx complete
 
-Collects every candidate a query could mean, instead of failing on ambiguity.
-Always exits `0`, including when there are no candidates.
+[Completion](./specs/completions.md) can return multiple candidates or skip
+unreadable directories. A successful empty result exits `0` with no plain
+output or `[]` followed by a newline in JSON mode. Invalid arguments or a
+malformed configuration can fail before any candidates are printed.
 
 ### Modes
 
 ```bash
-dx complete paths <query>
+dx complete paths [query]
 dx complete ancestors [query]
 dx complete frecents [query]
 dx complete recents [query] [--session ID]
@@ -161,15 +166,15 @@ non-blank IDs, `dx stack` writes a diagnostic to stderr and exits with status
 dx stack [--session ID] --list [--direction back|forward|both] [--json]
 dx stack [--session ID] --clear [--direction back|forward|both]
 dx stack [--session ID] push <path> [--session ID]
-dx stack [--session ID] back [--preview] [--session ID]
-dx stack [--session ID] forward [--preview] [--session ID]
+dx stack [--session ID] back [--target PATH] [--preview] [--session ID]
+dx stack [--session ID] forward [--target PATH] [--preview] [--session ID]
 ```
 
 `--list --json` emits the same array shape as `dx complete`, byte for byte.
 `--preview` prints where the move would land without performing it.
 
-`--direction` takes the same words here as on `dx complete stack`, and the same
-words the generated `back` and `forward` commands are named for.
+`--target` selects an absolute path in the requested direction. Only stack
+listing and clearing accept `--direction both`, not `dx complete stack`.
 
 One difference is deliberate: **`dx stack --list` reports the raw stack, while
 `dx complete stack` collapses repeat visits**, keeping each directory at its most
@@ -215,14 +220,12 @@ The two families differ when no session is set, deliberately:
 ## Stability
 
 **Stable.** The plain and `--json` output of `dx resolve`, `dx complete`,
-`dx navigate`, `dx stack` and `dx bookmarks`, along with the exit-code table and
-the stdout/stderr split above.
+`dx stack` and `dx bookmarks`, and the plain output of `dx navigate`. Interpret
+exit status and streams for the chosen command and mode.
 
-**Internal — do not depend on.** The `dx menu` action protocol: `dx menu` always
-writes a JSON object describing how the shell should edit its command line, and
-its shape is coupled to the generated hooks that parse it. It changes whenever
-those hooks do. Likewise the contents of `dx init` output, and hook-managed
-variables such as `DX_RESOLVE_GUARD`.
+**Internal.** The [menu actions](./specs/dx-menu.md), `--hook-path` interface,
+generated `dx init` scripts and hook variables such as `DX_RESOLVE_GUARD` can
+change with the hooks. Do not depend on them in scripts.
 
 ## Worked Examples
 
@@ -247,7 +250,7 @@ if out=$(dx resolve "$1" --list 2>/dev/null); then
 elif [ -n "$out" ]; then
   printf 'ambiguous, candidates were:\n%s\n' "$out" >&2
 else
-  printf 'no such directory: %s\n' "$1" >&2
+  printf 'could not resolve: %s\n' "$1" >&2
 fi
 ```
 

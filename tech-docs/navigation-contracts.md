@@ -1,69 +1,34 @@
 # Cross-shell navigation contracts
 
-## 1. Overview
+## Responsibilities
 
-These contracts apply to Bash, Zsh, Fish and PowerShell. Rust resolves paths, selects candidates and manages stack state. Shell hooks change the current directory and update the command line.
+Rust resolves paths, ranks candidates, selects destinations and updates session
+history. Only the calling shell can change its own directory and edit its command
+line. Bash, Zsh, Fish and PowerShell therefore delegate matching to the same CLI
+but apply the results with native shell operations.
 
-## 2. Architecture Contract
+See [scripting](../docs/scripting.md) for public commands and output modes.
+The [behaviour reference](../docs/specs/README.md) describes the decisions that
+must agree across shells:
 
-`dx` uses a two-layer architecture:
+- [Path resolution](../docs/specs/path-resolution.md) requires one destination.
+  [Completion](../docs/specs/completions.md) can offer several. Both respect an
+  explicit starting directory so an abbreviation cannot silently jump elsewhere.
+- [Navigation wrappers](../docs/specs/shell-hooks.md#navigation-wrappers) use
+  `dx navigate` for selectors. A new visit can use `dx stack push`, but history
+  traversal must not push another visit. The wrappers preview `dx stack back`
+  or `dx stack forward`, change directory, then apply the move with `--target`.
+  This avoids advancing [history](../docs/specs/session-stacks.md) when the
+  shell cannot enter the destination.
+- [Shell initialisation](../docs/specs/shell-hooks.md) installs the wrappers.
+  PowerShell needs the generated script as a single block, so pass it through
+  `Out-String` before evaluation.
 
-1. **Core CLI binary** (Rust): resolves paths, computes candidates, applies stack transitions, and emits machine-readable outputs.
-2. **Shell hooks** (Bash/Zsh/Fish/PowerShell): call CLI commands, apply local shell buffer updates and directory changes, and route completion/menu interactions.
+## Internal single-path interface
 
-### 2.1 Core contract boundaries
-
-- `dx resolve` returns one resolved path on success.
-- `dx complete paths` and peer completion modes return completion candidates for shell consumption.
-- `dx navigate` performs selector resolution for `up|back|forward` in Rust.
-- `dx stack` handles `push`, `back` and `forward` operations.
-- `dx menu` returns JSON actions for shell buffer replacement logic.
-
-## 3. Commands
-
-## 3.1 Path resolution
-
-- `dx resolve <query>`
-- For queries starting with `/`, `./`, `../`, `~`, or `~/`, resolution first uses filesystem/direct-path semantics.
-- For leading `/` queries: if direct resolution misses, abbreviation/fallback remains rooted at `/` (filesystem root semantics), without generic search-root/cwd fallback.
-- For `./`, `../` and `~/`, abbreviate only under the indicated directory. Do not try other roots, step-up aliases or bookmarks.
-- After a direct miss, resolution reports `PathNotFound` if it cannot determine the home directory for a home-relative query or there is no name left to abbreviate (for example `~/` when the home directory does not exist).
-
-## 3.2 Completions
-
-- `dx complete paths [query]`
-- For `paths` queries starting with `/`, `./`, `../`, `~`, or `~/`, completion first uses filesystem/direct-path semantics; if that pass has matches, they are returned.
-- For leading `/` queries with no expansion results, abbreviation/fallback completion remains rooted at `/` (filesystem root semantics) rather than using generic search roots/cwd injection.
-- For `./`, `../` and `~/` with no expansion results, completion searches for abbreviations only under the indicated directory, without bookmarks.
-- If direct expansion finds nothing and the home directory cannot be determined for a home-relative query, or there is no remaining name to abbreviate, `paths` returns no candidates. It does not search elsewhere.
-- `dx complete ancestors [query]`
-- `dx complete frecents [query]`
-- `dx complete recents [query]`
-- `dx complete stack --direction <back|forward> [query]`
-
-## 3.3 Navigation and stack
-
-- `dx navigate <up|back|forward> [selector]`
-- `dx stack push <path>`
-- `dx stack back [--target <absolute-path>] [--preview]`
-- `dx stack forward [--target <absolute-path>] [--preview]`
-
-## 3.4 Menu boundary
-
-- `dx menu --buffer <line> --cursor <byte-offset> [--cwd <path>] [--session <id>] [--prompt-row <row>]`
-- stdout emits machine-readable JSON action payloads (`noop` or `replace`).
-
-## 3.5 Initialization
-
-- `dx init <bash|zsh> [--menu]` warns on stderr and ignores `--command-not-found` if requested. Existing handlers are unchanged.
-- `dx init <fish|pwsh> [--menu] [--command-not-found]`
-- PowerShell also supports `--native-menu` instead of `--menu`.
-
-## 4. Shell Hook Integration
-
-### Internal single-path interface
-
-Put `--hook-path` immediately after `dx`. This prefix is not part of public completion or help output.
+The CLI also accepts `--hook-path` immediately after `dx`. This is not a public
+scripting option. The generated wrappers use ordinary CLI calls, so do not
+assume their output or fallback rules follow this interface.
 
 ```text
 dx --hook-path resolve -- QUERY
@@ -80,33 +45,13 @@ dx --hook-path stack back|forward [--session ID] [--preview] [--target PATH]
 
 Recent and frecent jumps request the first match, not a list. Do not pass `--limit`, `--json` or `--list`. Both frecent modes trim the query and pass it as one argument if non-empty. Jumps use `zoxide query --`, so a leading hyphen is literal. Ordinary completion uses `zoxide query --list` without the delimiter, so zoxide can interpret that query as an option. Only one trailing LF is removed. CR, LF or NUL anywhere in the remaining path is unsafe. dx cannot detect paths omitted or altered by zoxide before it writes the record.
 
-## 4.1 Thin-wrapper model
+## Menu input and output
 
-- Hooks call native shell primitives (`builtin cd` / `Set-Location`) for directory changes.
-- Hooks call `dx stack push` around successful transitions where required by mode semantics.
-- `back` and `forward` call `dx stack back` and `dx stack forward` respectively, with `--target` when a selector specifies the destination.
+Hooks capture stdout to read a single [JSON action](../docs/specs/dx-menu.md#inputs-and-actions).
+The inline menu therefore reads input from the terminal and draws on stderr or
+the terminal, not stdout. Debug traces can also appear on stderr.
 
-## 4.2 Selector and completion model
-
-- Completion mode routing is explicit and command-bound.
-- Selector resolution for navigation remains in Rust via `dx navigate`.
-
-## 4.3 Menu split I/O model
-
-- stdout is reserved for machine-readable JSON action payloads.
-- The inline menu uses the terminal for input and rendering. In PowerShell, the PSReadLine key handler calls `dx menu --shell pwsh` and applies the returned action. With `--native-menu`, PSReadLine handles completion without calling `dx menu`.
-- Shell wrappers may parse payloads differently per shell, but must remain dependency-free and adhere to the same action contract.
-
-## 5. PowerShell Initialization Contract
-
-PowerShell init output must be evaluated as a single script block, using `Out-String`:
-
-```powershell
-Invoke-Expression ((& dx init pwsh | Out-String))
-```
-
-For menu mode:
-
-```powershell
-Invoke-Expression ((& dx init pwsh --menu | Out-String))
-```
+`replace` edits the buffer, `cancel` preserves it without native completion and
+`noop` allows fallback. See [actions and fallback](../docs/specs/shell-hooks.md#actions-and-fallback)
+for validation and redraw rules. PowerShell's [native menu](../docs/specs/shell-hooks.md#native-powershell-menu)
+uses PSReadLine completion instead of calling `dx menu`.
