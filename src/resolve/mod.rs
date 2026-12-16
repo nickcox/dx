@@ -252,25 +252,20 @@ pub(super) fn prepare_search_query(
     })
 }
 
-/// Abbreviation matches first, falling back to a root scan only when the
-/// abbreviation pass finds nothing.
-///
-/// `on_error` decides whether an unreadable directory is skipped or surfaced —
-/// the single knob that separates completion from resolution.
+/// With a separator, fallback would repeat the same segment search on a miss.
+/// Without one, fallback also checks for an exact child name.
 pub(super) fn resolve_search_candidates(
     effective_roots: &[PathBuf],
     query: &str,
     case_sensitive: bool,
     on_error: traversal::OnIoError,
 ) -> Result<Vec<PathBuf>, ResolveError> {
-    let mut candidates =
+    if path_query::has_separator(query) {
         abbreviation::resolve_abbreviation(effective_roots, query, case_sensitive, on_error)
-            .map_err(filesystem_error)?;
-    if candidates.is_empty() {
-        candidates = roots::resolve_fallbacks(effective_roots, query, case_sensitive, on_error)
-            .map_err(filesystem_error)?;
+    } else {
+        roots::resolve_fallbacks(effective_roots, query, case_sensitive, on_error)
     }
-    Ok(candidates)
+    .map_err(filesystem_error)
 }
 
 fn filesystem_error((path, source): traversal::TraversalError) -> ResolveError {

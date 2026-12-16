@@ -90,6 +90,8 @@ where
     for segment in segments {
         let mut next = Vec::new();
         for base in &current {
+            #[cfg(test)]
+            tests::record_read(base);
             let entries = match fs::read_dir(base) {
                 Ok(entries) => entries,
                 Err(source) if is_unenterable(base, &source) => continue,
@@ -201,6 +203,39 @@ mod tests {
     use super::*;
     use crate::test_support::{TempDir, temp_dir};
     use std::fs;
+
+    thread_local! {
+        static READS: std::cell::RefCell<Option<Vec<PathBuf>>> = const { std::cell::RefCell::new(None) };
+    }
+
+    pub(super) fn record_read(base: &Path) {
+        READS.with_borrow_mut(|reads| {
+            if let Some(paths) = reads {
+                paths.push(base.to_owned());
+            }
+        });
+    }
+
+    #[test]
+    fn search_does_not_repeat_a_multi_segment_miss() {
+        let temp = temp_dir("single-pass");
+        let root = temp.path().to_owned();
+        let project = root.join("project");
+        fs::create_dir(&project).unwrap();
+
+        for policy in [OnIoError::Propagate, OnIoError::Skip] {
+            READS.set(Some(Vec::new()));
+            let hits = super::super::resolve_search_candidates(
+                std::slice::from_ref(&root),
+                "pr/zz",
+                true,
+                policy,
+            )
+            .unwrap();
+            assert!(hits.is_empty());
+            assert_eq!(READS.take().unwrap(), [root.clone(), project.clone()]);
+        }
+    }
 
     #[test]
     fn resolves_three_dots() {

@@ -344,6 +344,47 @@ mod tests {
     }
 
     #[test]
+    fn trailing_separator_disables_exact_child_lookup() {
+        let temp = test_support::temp_dir("resolve-operator");
+        let cwd = temp.path();
+        let root = cwd.join("root");
+        let child = root.join("-");
+        fs::create_dir_all(&child).unwrap();
+        let resolver = create_resolver_with_roots(vec![root]);
+
+        assert_eq!(
+            resolver
+                .resolve(ResolveQuery { raw: "-", cwd })
+                .unwrap()
+                .path,
+            child
+        );
+        assert!(matches!(
+            resolver.resolve(ResolveQuery { raw: "-/", cwd }),
+            Err(ResolveError::NotFound)
+        ));
+    }
+
+    #[test]
+    fn configured_exact_path_and_longer_match_both_count() {
+        let temp = test_support::temp_dir("resolve-exact-prefix");
+        let cwd = temp.path();
+        let root = cwd.join("root");
+        let exact = root.join("exact/path");
+        fs::create_dir_all(&exact).unwrap();
+        fs::create_dir(root.join("exact/pathways")).unwrap();
+        let resolver = create_resolver_with_roots(vec![root]);
+        let raw = "exact/path";
+
+        assert!(matches!(resolver.resolve(ResolveQuery { raw, cwd }),
+            Err(ResolveError::Ambiguous { candidates }) if candidates.len() == 2));
+        let limited =
+            resolver.collect_completion_candidates_with_limit_and_cwd(raw, Some(1), Some(cwd));
+        assert_eq!(limited.paths, [exact]);
+        assert!(limited.has_more);
+    }
+
+    #[test]
     fn resolves_delimiter_aware_query() {
         let temp = test_support::temp_dir("resolve-delimiter-aware");
         let root = temp.path().join("root");
