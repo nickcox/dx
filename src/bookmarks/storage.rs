@@ -221,8 +221,11 @@ mod tests {
     #[test]
     #[ignore = "run by check_path with an isolated environment"]
     fn path_child() {
-        let expected = env::var_os("EXPECTED_BOOKMARK_PATH").unwrap();
+        let Some(expected) = env::var_os("EXPECTED_BOOKMARK_PATH") else {
+            return;
+        };
         assert_eq!(bookmark_file_path(), PathBuf::from(expected));
+        println!("bookmark path checked");
     }
 
     fn check_path(file: Option<&Path>, data: &Path, expected: &Path) {
@@ -232,6 +235,7 @@ mod tests {
             .current_dir(temp.path())
             .args([
                 "--ignored",
+                "--nocapture",
                 "--exact",
                 "bookmarks::storage::tests::path_child",
             ])
@@ -244,7 +248,8 @@ mod tests {
         }
         let output = child.output().unwrap();
         assert!(
-            output.status.success() && String::from_utf8_lossy(&output.stdout).contains("1 passed"),
+            output.status.success()
+                && String::from_utf8_lossy(&output.stdout).contains("bookmark path checked"),
             "{output:?}"
         );
     }

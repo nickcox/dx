@@ -17,7 +17,8 @@ fn non_utf8_override_never_prunes_or_locks_the_fallback_store() {
     );
     fs::write(&fallback, &sentinel).unwrap();
     let file = temp.path().join(std::ffi::OsStr::from_bytes(b"store-\xff"));
-    // Some filesystems reject this name. Neither outcome permits a fallback.
+    // Probe the fixture filesystem rather than assuming support by OS.
+    let seed = fs::write(&file, &sentinel);
     let output = common::dx()
         .args(["bookmarks", "prune"])
         .current_dir(temp.path())
@@ -34,6 +35,106 @@ fn non_utf8_override_never_prunes_or_locks_the_fallback_store() {
         !fallback.with_extension("toml.lock").try_exists().unwrap(),
         "{output:?}"
     );
+    match seed {
+        Ok(()) => {
+            assert!(output.status.success(), "{output:?}");
+            assert!(String::from_utf8_lossy(&output.stdout).contains("sentinel = "));
+            let store = fs::read_to_string(file)
+                .unwrap()
+                .parse::<toml::Table>()
+                .unwrap();
+            assert!(store["bookmarks"].as_table().unwrap().is_empty());
+        }
+        Err(error) => {
+            assert_eq!(output.status.code(), Some(1), "{output:?}");
+            let stderr = String::from_utf8_lossy(&output.stderr);
+            assert!(
+                stderr.contains(&format!(
+                    "failed to acquire bookmark writer lock {}.lock",
+                    file.display()
+                )),
+                "{stderr}"
+            );
+            assert!(stderr.contains(&error.to_string()), "{stderr}");
+        }
+    }
+}
+
+#[test]
+fn listing_reads_the_store_while_a_writer_holds_the_lock() {
+    let temp = common::temp_dir("bookmarks-locked-list");
+    let store = temp.path().join("bookmarks.toml");
+    let added = add_bookmark(&store, temp.path(), "proj", temp.path());
+    let lock = store.with_extension("toml.lock");
+    #[cfg(unix)]
+    let _guard = {
+        use nix::fcntl::{Flock, FlockArg};
+        Flock::lock(
+            fs::File::open(lock).unwrap(),
+            FlockArg::LockExclusiveNonblock,
+        )
+        .unwrap()
+    };
+    #[cfg(windows)]
+    let _guard = {
+        use std::os::windows::fs::OpenOptionsExt;
+        fs::OpenOptions::new()
+            .read(true)
+            .share_mode(0)
+            .open(lock)
+            .unwrap()
+    };
+    let output = common::dx()
+        .args(["bookmarks", "list"])
+        .env("DX_BOOKMARKS_FILE", &store)
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout).trim(),
+        format!("proj = {added}")
+    );
+}
+
+#[test]
+fn listing_rejects_corrupt_and_invalid_stores() {
+    let temp = common::temp_dir("bookmarks-invalid-list");
+    let store = temp.path().join("bookmarks.toml");
+    for (contents, message) in [
+        ("{invalid toml", "failed to parse bookmark store"),
+        (
+            "[bookmarks]\n'bad name' = 'relative'",
+            "invalid bookmark \"bad name\"",
+        ),
+        ("[bookmarks]\nvalid = 'relative'", "path must be absolute"),
+    ] {
+        fs::write(&store, contents).unwrap();
+        let output = common::dx()
+            .args(["bookmarks", "list"])
+            .env("DX_BOOKMARKS_FILE", &store)
+            .output()
+            .unwrap();
+        assert_eq!(output.status.code(), Some(1), "{output:?}");
+        assert!(
+            String::from_utf8_lossy(&output.stderr).contains(message),
+            "{output:?}"
+        );
+    }
+}
+
+#[test]
+fn pruning_a_missing_store_creates_only_the_lock() {
+    let temp = common::temp_dir("bookmarks-missing-prune");
+    let store = temp.path().join("nested/bookmarks.toml");
+    let output = common::dx()
+        .args(["bookmarks", "prune"])
+        .env("DX_BOOKMARKS_FILE", &store)
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{output:?}");
+    assert!(output.stdout.is_empty());
+    assert!(!store.try_exists().unwrap());
+    assert!(store.with_extension("toml.lock").is_file());
 }
 
 #[test]
