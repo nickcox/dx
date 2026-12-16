@@ -1,8 +1,8 @@
 # Navigation Guide
 
-`dx` augments normal shell navigation rather than replacing it. Generated shell
-hooks call the native `cd` or `Set-Location` command after `dx` resolves a path,
-and record successful transitions in a per-shell session stack.
+Without a hook, `dx resolve` prints a destination. The [shell integration](./shell-setup.md)
+changes directory and tries to record the move in the session history.
+These examples describe this checkout, not the [v0.13.0 release](https://github.com/nickcox/dx/tree/v0.13.0/docs).
 
 ## Path Resolution
 
@@ -21,6 +21,8 @@ tries its shortening rules and configured search roots.
 Use `./`, `../` or `~/` to restrict both resolution and completion to the
 current, parent or home directory. For example, `../pr/so` can match
 `../projects/source`. These prefixes exclude other search roots and bookmarks.
+Do not rely on that restriction in v0.13.0: `./pr/dx` can still find a
+configured external root in both resolution and completion.
 
 ### One segment, one level
 
@@ -31,11 +33,12 @@ name starts with `pr`, containing one whose name starts with `dx`".
 The consequence is worth stating outright, because it is easy to trip over: a
 query with no separator only matches directories sitting *directly* inside a
 search root. `dx` on its own will not find `projects/dx`, however unique that
-name is — you have to say `pr/dx` and account for the level in between.
+name is. Use `pr/dx` to include the level in between.
 
 ### A worked example
 
-Given this tree, with `~/code` as a search root:
+Start each query in `~/code`, with no other roots or bookmarks and default
+case sensitivity. Try `dx resolve pro` first:
 
 ```text
 ~/code
@@ -75,11 +78,10 @@ Adding any of those characters switches the segment into a more precise mode:
   and text after one is matched anywhere following it rather than immediately.
   So `cd-e` requires a name starting `cd`, containing `-`, with an `e` after it.
 - **`..` is a gap.** Whatever follows may appear anywhere later in the name, with
-  no boundary character required — which is what lets `P..Shell` reach into the
-  middle of `PowerShell`.
-- The first piece is still anchored to the start of the name unless a gap comes
-  before it, and a segment made only of operators matches nothing. That is why
-  `...` keeps its ancestor meaning instead of being read as a name query.
+  no boundary character required. For example, `P..Shell` matches `PowerShell`.
+- Only a segment starting with literal text requires a match at the start of
+  the name. A leading delimiter can occur anywhere. Operators alone do not
+  match a name. A standalone `...` goes up two levels.
 
 ### Case sensitivity
 
@@ -95,9 +97,8 @@ export DX_CASE_SENSITIVE=false
 
 ### Hidden directories and symlinks
 
-Neither is filtered. A leading dot is simply part of a name, so hidden
-directories are matched like any other — you just have to type the dot, because
-a segment matches from the start of the name:
+Hidden directories are included. Both `.con` and `..config` can match
+**both** `.config` and `my.config`:
 
 | Query | Matches `.config`? |
 |---|---|
@@ -105,15 +106,9 @@ a segment matches from the start of the name:
 | `.c` | yes |
 | `con` | no |
 
-Symlinks are followed, so a symlink pointing at a directory is somewhere `dx`
-will take you — the same view your shell takes when it runs `cd`. A symlink whose
-target no longer exists is skipped rather than reported as an error, and
-completion offers exactly what resolution would accept.
-
-A symlink loop cannot send `dx` into one. Resolution walks down one level per
-query segment, so how far it descends is set by what you typed, not by what the
-tree contains: `l/l/l/l/l/l/normal` through a self-referential link resolves in
-milliseconds.
+Directory symlinks are followed and broken links are skipped. Each query
+segment descends one level, even through a link to the same directory.
+Completion can suggest paths for unfinished queries that do not yet resolve.
 
 ### Ambiguous results
 
@@ -121,7 +116,7 @@ Normal resolution fails instead of guessing when multiple paths match. To
 inspect candidates directly, use:
 
 ```bash
-dx resolve <query> --list
+dx resolve --list -- pro/dx
 ```
 
 `--list` changes how the outcome is presented, not whether it succeeded: an
@@ -130,8 +125,8 @@ on stderr. See [Scripting](./scripting.md#exit-codes).
 
 ## Search Roots
 
-Search roots let abbreviations resolve from stable locations even when they are
-not beneath the current directory.
+To search outside the current directory, set `search_roots` at the top of
+`config.toml` or [set `DX_SEARCH_ROOTS` in your shell](./quickstart.md#4-point-dx-at-the-directories-you-live-in).
 
 ```toml
 search_roots = ["/home/me/code", "/home/me/work"]
@@ -144,7 +139,7 @@ still must be unambiguous. See
 
 ## Ancestor Navigation
 
-`up` lists ancestors nearest-first and changes to the selected one:
+`dx complete ancestors` lists ancestors nearest first. `up` moves to one:
 
 ```text
 up             # nearest ancestor
@@ -157,7 +152,11 @@ command; `..` remains a path passed to `cd`.
 
 ## Back and Forward
 
-Every successful navigation updates the current shell session's history.
+The hook tries to record successful changes under `DX_SESSION`. Shells that
+inherit the same ID share history. Recording can fail silently even when the
+move succeeds. Check `dx stack --list` for errors and a non-zero exit status;
+see [Session Storage](./configuration.md#session-storage) and the
+[upgrade notes](../CHANGELOG.md) if entries seem to be missing.
 
 ```text
 back
@@ -171,6 +170,7 @@ cd-
 cd+
 ```
 
+`cd -` (with a space) uses native previous-directory behaviour, not `cd-`.
 Selectors work with stack navigation too:
 
 ```text
@@ -190,8 +190,9 @@ Commands that accept selectors use the same rules:
 - A positive integer chooses the Nth candidate, starting at 1.
 - Text chooses the closest path match.
 
-Text matching prefers exact paths and basenames, then prefixes, then substring
-matches. Existing candidate order breaks ties.
+Unlike default path abbreviations, text selectors ignore ASCII case. They
+prefer exact paths and basenames, then prefixes, then substring matches.
+Existing candidate order breaks ties. Zero and out-of-range numbers fail.
 
 ## Recent Directories
 
@@ -202,7 +203,8 @@ cdr
 cdr project
 ```
 
-The current directory is omitted from candidate results.
+`dx complete recents` can include the current directory after a return visit.
+The Rust menu filters it out, including aliases of the same directory.
 
 ## Frecent Directories
 
@@ -213,18 +215,23 @@ z project
 cdf project
 ```
 
-If you run zoxide's own `cd` integration, initialise `dx` after it — see
+Avoid installing zoxide as `cd`. In Fish, even loading dx last can leave
+zoxide handling a query before dx. See
 [Loading Alongside Other `cd` Wrappers](./shell-setup.md#loading-alongside-other-cd-wrappers).
 
 `dx` does not maintain a separate frecency database. Install zoxide and use it
 normally to populate its history.
 
 If zoxide is not installed when `dx init` runs, `z` and `cdf` are not created at
-all, so the shell reports them as unknown commands rather than appearing to work
-and finding nothing. `cdr` is unaffected — it reads this shell's own history.
+all by default. Existing commands with those names may still run. `cdr` is
+unaffected because it reads session history.
 See [What Gets Installed](./shell-setup.md#what-gets-installed).
 
 ## Bookmarks
+
+**`add` replaces an existing name without confirmation.** Run `dx bookmarks`
+first and use unused names below. For a private practice file, follow the
+[Quickstart](./quickstart.md#5-bookmark-a-directory).
 
 Save the current directory under a name:
 
@@ -239,16 +246,16 @@ dx bookmarks add docs /path/to/documentation
 ```
 
 Both `add` and `remove` print the absolute path they acted on. Paths are
-canonicalized when saved, so the echoed path is where the bookmark really
-points — which matters when the directory you named was a symlink.
+canonicalised when saved, so the printed path shows the target of a symlink.
 
-List or remove bookmarks:
+List bookmarks:
 
 ```bash
 dx bookmarks
 dx bookmarks --json
-dx bookmarks remove work
 ```
+
+If you created `work` above, remove it with `dx bookmarks remove work`.
 
 `--json` emits an array of objects:
 
@@ -302,9 +309,10 @@ available:
 dx stack --list
 dx stack --list --direction back
 dx stack --list --direction forward --json
-dx stack --clear
-dx stack --clear --direction forward
 ```
+
+To discard only forward history, run `dx stack --clear --direction forward`.
+`dx stack --clear` discards both directions but retains the current directory.
 
 [Scripting](./scripting.md#dx-stack) documents the `--json` shape and the two
 ways `dx stack` differs from `dx complete stack`.

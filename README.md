@@ -1,9 +1,14 @@
 # dx
 
-`dx` is a directory navigation CLI with shell integrations for Bash, Zsh, Fish,
-and PowerShell. It adds abbreviated path resolution, directory history,
-bookmarks, frecent jumps, and an optional interactive completion menu while
-jumping directly to a selected directory.
+`dx resolve pr/dx` prints a matching directory such as `projects/dx` without
+changing your shell. Load the Bash, Zsh, Fish or PowerShell integration to
+jump there with `cd pr/dx`, use directory history and complete paths.
+Try the [Quickstart](./docs/quickstart.md) or see [Scripting](./docs/scripting.md)
+for output formats and exit codes.
+
+These guides describe this checkout, not [v0.13.0](https://github.com/nickcox/dx/tree/v0.13.0/docs).
+Both can report 0.13.0. Check the [changelog](./CHANGELOG.md) before upgrading,
+particularly if you share history or script `dx stack`.
 
 <p align="center">
   <img src="docs/assets/menu-demo.gif" width="900" alt="dx interactive menu filtering and selecting a directory">
@@ -37,31 +42,49 @@ brew upgrade nickcox/dx/dx
 
 ### Nix
 
-From this repository:
+From this repository on Linux or macOS with `nix-command` and `flakes`
+enabled, try `nix run .#dx -- --help` or build with `nix build .#dx`.
+Neither adds `dx` to your profile. To install it, run:
 
 ```bash
-nix build .#dx
-nix run .#dx -- --help
+nix profile install .#dx
 ```
-
-The crate is published as `cdex` because `dx` was taken on crates.io; the binary
-it installs is `dx`. `.#cdex` and `.#dx` build the same thing.
 
 ### Direct download
 
-Tagged GitHub Releases publish binaries for Linux x86_64, Linux ARM64, macOS
-Intel, macOS Apple Silicon, and Windows x86_64. Download the binary for your
-platform, make it executable when required, and place it on your `PATH`.
+Download one file from [Releases](https://github.com/nickcox/dx/releases):
+
+| Platform | x86_64 (Intel or AMD) | ARM64 |
+|---|---|---|
+| Linux | `dx-linux-x86_64` | `dx-linux-arm64` |
+| macOS | `dx-macos-x86_64` | `dx-macos-arm64` (Apple silicon) |
+| Windows | `dx-windows-x86_64.exe` | Not provided |
+
+Rename the download to `dx` and run `chmod +x ./dx` on Linux or macOS.
+On Windows rename it to `dx.exe`. Move it to a directory on your user
+`PATH`, such as `~/.local/bin` or `%USERPROFILE%\bin` respectively.
+Create the directory and add it to `PATH` if needed. Check for an existing
+`dx` before renaming or moving the file.
+
+### Cargo
+
+Run `cargo install cdex` for the published crate or `cargo install --path .`
+from this checkout. The executable is `dx`; put Cargo's bin directory on `PATH`.
 
 ## Set Up Your Shell
 
-Add the appropriate command to your shell profile:
+Open a new shell and run `dx --help` first. For [CLI use](./docs/scripting.md)
+you can stop here. For interactive navigation, add only your shell's block
+to its profile:
 
 ```bash
 # Bash (~/.bashrc)
 eval "$(dx init bash)"
+```
 
-# Zsh (~/.zshrc)
+```zsh
+# Zsh (~/.zshrc), after any framework that initialises completion
+if ! (( $+functions[compdef] )); then autoload -Uz compinit && compinit; fi
 eval "$(dx init zsh)"
 ```
 
@@ -75,21 +98,8 @@ dx init fish | source
 Invoke-Expression ((& dx init pwsh | Out-String))
 ```
 
-PowerShell users on Windows who want an interactive menu should enable the
-native PSReadLine menu:
-
-```powershell
-Invoke-Expression ((& dx init pwsh --native-menu | Out-String))
-```
-
-Restart the shell or reload its profile, then try:
-
-```text
-cd pr/dx
-up
-back
-forward
-```
+Restart the shell and try the [Quickstart practice tree](./docs/quickstart.md#3-try-abbreviated-paths).
+For an interactive menu on Windows, use [PowerShell's native menu](./docs/menu.md).
 
 See [Shell Setup](./docs/shell-setup.md) for menu mode, command-not-found
 integration, and verification steps.

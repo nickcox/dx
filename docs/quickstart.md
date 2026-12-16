@@ -1,42 +1,31 @@
 # Quickstart
 
-This guide gets `dx` installed, loaded into your shell, and completing a first
-navigation workflow.
+This guide describes this checkout. For a downloaded v0.13.0 binary, see the
+[tagged guides](https://github.com/nickcox/dx/tree/v0.13.0/docs). Check the
+[changelog](../CHANGELOG.md) before upgrading and restart with freshly
+generated hooks.
 
 ## 1. Install dx
 
-Homebrew:
+Choose [Homebrew, Nix, a release download or Cargo](../README.md#install).
+Open a new shell and check that the executable is on `PATH`:
 
-```bash
-brew install nickcox/dx/dx
-```
-
-Nix, from the repository:
-
-```bash
-nix build .#dx
-nix run .#dx -- --help
-```
-
-The crate is published as `cdex` because `dx` was taken on crates.io; the binary
-it installs is `dx`. `.#cdex` and `.#dx` build the same thing.
-
-Tagged GitHub Releases also provide raw binaries for Linux, macOS, and Windows.
-Place the downloaded binary on your `PATH` and make it executable when needed.
-
-Confirm the command is available:
-
-```bash
+```text
 dx --help
 ```
 
+No hook is needed to print a destination. Skip to the [practice tree](#3-try-abbreviated-paths)
+for a `dx resolve` example, or see [Scripting](./scripting.md).
+
 ## 2. Load the shell integration
 
-Choose your shell and add the command to its profile.
+To change directory with abbreviations, run **one** block in a fresh shell.
+For permanent setup, append it to the indicated profile and start a new shell.
+See [Shell Setup](./shell-setup.md) for profile creation and verification.
 
 ### Bash
 
-Add to `~/.bashrc`:
+`~/.bashrc`:
 
 ```bash
 eval "$(dx init bash)"
@@ -44,15 +33,16 @@ eval "$(dx init bash)"
 
 ### Zsh
 
-Add to `~/.zshrc`:
+`~/.zshrc`, after any framework that initialises completion:
 
 ```zsh
+if ! (( $+functions[compdef] )); then autoload -Uz compinit && compinit; fi
 eval "$(dx init zsh)"
 ```
 
 ### Fish
 
-Add to `~/.config/fish/config.fish`:
+`~/.config/fish/config.fish`:
 
 ```fish
 dx init fish | source
@@ -60,155 +50,123 @@ dx init fish | source
 
 ### PowerShell
 
-Add to the profile shown by `$PROFILE`:
+`$PROFILE`:
 
 ```powershell
 Invoke-Expression ((& dx init pwsh | Out-String))
 ```
 
-PowerShell must evaluate the generated output as one script block, which is why
-the command uses `Out-String`.
-
-On Windows, use `--native-menu` if you want an interactive completion menu; the
-Rust TUI provided by `--menu` is Unix-only:
-
-```powershell
-Invoke-Expression ((& dx init pwsh --native-menu | Out-String))
-```
-
-Restart the shell or reload the profile after making the change.
-
 ## 3. Try abbreviated paths
 
-`dx` first respects direct paths, then applies its path-shortening rules when a
-literal path does not resolve.
+Start in a **new, empty directory** with default settings. Create this tree
+once. In Bash, Zsh or Fish:
 
-```text
-cd pr/dx
-cd cd-e
-cd P..Shell
+```sh
+mkdir -p projects/dx
 ```
 
-The matching rules are:
+In PowerShell:
 
-- Plain fragments match from the start of a path segment.
-- `.`, `_`, and `-` identify literal word boundaries within a segment.
-- `..` inside a segment is a gap, so `P..Shell` can match `PowerShell`.
-- A pure multi-dot token such as `...` keeps its step-up meaning.
+```powershell
+New-Item -ItemType Directory -Path projects/dx
+```
 
-Matching is case-sensitive by default. Set `DX_CASE_SENSITIVE=false` if you
-prefer lowercase queries such as `p..shell` for mixed-case names.
+From the empty directory you started in (now the practice root), run:
 
-Matches must be unambiguous. Use normal literal paths whenever you want to skip
-abbreviation matching.
+```text
+dx resolve pr/dx
+```
+
+This prints the path to `projects/dx` and leaves you in the practice root.
+With the hook loaded, run these in order, checking `pwd` after each:
+
+| Command | Where you should be, relative to the practice root |
+|---|---|
+| `cd pr/dx` | `projects/dx` |
+| `up` | `projects` |
+| `back` | `projects/dx` |
+| `forward` | `projects` |
+
+Each abbreviation matches one directory level. See the [larger example](./navigation.md#a-worked-example)
+for gaps, punctuation and ambiguous matches.
 
 ## 4. Point `dx` at the directories you live in
 
-So far those abbreviations only match below the current directory, which is a
-fraction of what they are good for. Naming a few search roots lets the same
-short queries work from anywhere:
+To search outside the current directory, choose one example and substitute
+existing absolute directories. These settings apply to the current shell.
+
+Bash or Zsh:
 
 ```bash
 export DX_SEARCH_ROOTS="$HOME/code:$HOME/work"
 ```
 
-Now `cd pr/dx` finds `~/code/projects/dx` whatever directory you start in. Roots
-are tried in order, the current directory is always included, and a query that
-matches in more than one root still has to be unambiguous.
+Fish:
 
-Use `;` instead of `:` on Windows, or set `search_roots` in `config.toml` to
-make it permanent. See the
-[Configuration Reference](./configuration.md#dx_search_roots).
+```fish
+set -gx DX_SEARCH_ROOTS "$HOME/code:$HOME/work"
+```
+
+PowerShell (`PathSeparator` is `;` on Windows and `:` on Unix):
+
+```powershell
+$env:DX_SEARCH_ROOTS = @("$HOME/code", "$HOME/work") -join [IO.Path]::PathSeparator
+```
+
+If `~/code/projects/dx` exists, `dx resolve pr/dx` can now find it from
+elsewhere. A direct path wins. Otherwise the abbreviation must be unique
+across the roots **and** the current directory. See [Configuration](./configuration.md#dx_search_roots)
+for permanent settings.
 
 ## 5. Bookmark a directory
 
-Save a name for the current directory:
+`add` replaces an existing name without asking. This Bash or Zsh exercise
+uses a new, private [bookmark file](./configuration.md#dx_bookmarks_file)
+inside a subshell. Start at the practice root with the hook loaded and
+default search roots. Run the **whole block**:
 
 ```bash
-dx bookmarks add work
+(
+  demo=$(mktemp -d "$PWD/dx-demo.XXXXXXXX") || exit 1
+  export DX_BOOKMARKS_FILE="$demo/bookmarks.json" || exit 1
+  cd projects/dx || exit 1
+  dx bookmarks add demo || exit 1
+  up || exit 1
+  cd demo || exit 1
+  pwd
+  dx bookmarks remove demo
+)
 ```
 
-`dx` prints the absolute path it saved. Afterwards `cd work` jumps there, and
-`cd wo` plus the completion key offers it alongside any matching directories:
-
-```text
-cd work
-dx bookmarks
-dx bookmarks remove work
-```
+`pwd` should end in `projects/dx`. The subshell leaves the new directory,
+bookmark file and lock in the practice tree. It shares the shell's navigation
+history but does not change the parent shell's bookmark setting. See
+[Bookmarks](./navigation.md#bookmarks) for name precedence and completion.
 
 ## 6. Navigate history and ancestors
 
-After changing directories a few times, try:
-
-```text
-up
-back
-forward
-```
-
-Aliases are also available:
-
-```text
-cd-     # same as back
-cd+     # same as forward
-```
-
-Navigation commands accept an optional selector:
-
-```text
-up 3          # third ancestor
-up project    # closest matching ancestor
-back 2        # second item in back history
-```
+`cd-` means `back` and `cd+` means `forward`. Try `up 2` from `projects/dx`
+to return to the practice root. See [Back and Forward](./navigation.md#back-and-forward)
+if the history steps did not work.
 
 ## 7. Optional frecent navigation
 
-`z` and `cdf` use zoxide as their frecency provider:
-
-```text
-z project
-cdf project
-```
-
-Install and use zoxide normally to populate its database. If zoxide is not
-available, frecent queries simply produce no candidates.
+By default, `dx init` defines `z` and `cdf` only if it finds zoxide. They
+use zoxide's database. Prefer its no-command setup to avoid competing `cd`
+wrappers. See [Shell Setup](./shell-setup.md#loading-alongside-other-cd-wrappers).
 
 ## 8. Optional: drop the `cd`
 
-In Fish or PowerShell, add `--command-not-found` to let dx resolve path-like
-unknown commands. For example, in Fish:
-
-```fish
-dx init fish --command-not-found | source
-```
-
-```text
-pr/dx        # navigate to the directory matching pr/dx
-...          # up two levels
-cd-e
-```
-
-Fish reports status 127 after the handler runs, even if it changed directory.
-Use explicit `cd` in scripts, and in Bash or Zsh where dx does not install a
-handler.
-
-This option replaces any existing command-not-found handler in Fish and
-PowerShell, so check your profile first. The
-[Shell Setup](./shell-setup.md#command-not-found-integration) guide covers the
-details.
+In Fish or PowerShell, `--command-not-found` lets you type `pr/dx` at the
+practice root. It replaces an existing handler. Fish reports status 127 even
+after a successful jump. Use explicit `cd` in scripts. Unlike v0.13.0, this
+checkout ignores the flag in Bash and Zsh. See [Command-not-found integration](./shell-setup.md#command-not-found-integration).
 
 ## 9. Optional interactive menu
 
-Add `--menu` to shell initialization to replace supported completion bindings
-with the inline selector:
-
-```zsh
-eval "$(dx init zsh --menu)"
-```
-
-Equivalent forms are available for every supported shell. See
-[Interactive Menu](./menu.md) for controls and customization.
+On Unix, add `--menu` to your existing `dx init` command for the inline
+selector. In PowerShell on Windows or Unix, use `--native-menu` instead for
+PSReadLine completion. See [Interactive Menu](./menu.md).
 
 ## Next Steps
 
