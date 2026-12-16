@@ -46,10 +46,6 @@ function __dx_is_path_like {
     return $Cmd -match '(/|^\.|^~|^\.{3,}$|-|_|\.\.)'
 }
 
-function __dx_push_pwd {
-    __dx_push_path $PWD.Path
-}
-
 function __dx_push_path {
     param([string]$Path)
 
@@ -145,6 +141,7 @@ function __dx_complete_mode {
 
 function __dx_nav_wrapper {
     param(
+        [System.Management.Automation.PSCmdlet]$Caller,
         [ValidateSet('up')]
         [string]$Mode,
         [string]$Selector
@@ -153,8 +150,6 @@ function __dx_nav_wrapper {
     if (-not (Get-Command dx -ErrorAction SilentlyContinue)) {
         return
     }
-
-    __dx_push_pwd
 
     $target = $null
     if ($Selector) {
@@ -167,14 +162,12 @@ function __dx_nav_wrapper {
         return
     }
 
-    __dx_set_location_native @($target)
-    if ($?) {
-        __dx_push_pwd
-    }
+    $null = __dx_visit $target $Caller
 }
 
 function __dx_stack_wrapper {
     param(
+        [System.Management.Automation.PSCmdlet]$Caller,
         [ValidateSet('back', 'forward')]
         [string]$Mode,
         [string]$Selector
@@ -204,19 +197,46 @@ function __dx_stack_wrapper {
         return
     }
 
-    __dx_set_location_native @($dest)
-    if (-not $?) {
-        return
-    }
+    if (-not (__dx_set_location_native $dest $Caller)) { return }
     $applyResult = __dx_stack_invoke -CommandArgs @('stack', $Mode, '--target', $dest)
     if ($applyResult.ExitCode -ne 0) {
-        __dx_set_location_native @($origin)
+        $null = __dx_set_location_native $origin $Caller
     }
 }
 
 function __dx_set_location_native {
-    param([string[]]$PathArgs)
-    Microsoft.PowerShell.Management\Set-Location @PathArgs
+    param([string]$Destination, [System.Management.Automation.PSCmdlet]$Caller)
+
+    if (-not $Caller) {
+        Microsoft.PowerShell.Management\Set-Location -LiteralPath $Destination
+        return $?
+    }
+
+    # Report the native error through the public command so its status and error preference apply.
+    Microsoft.PowerShell.Management\Set-Location -LiteralPath $Destination -ErrorAction SilentlyContinue -ErrorVariable locationError
+    $success = $?
+    if (-not $success) { $Caller.WriteError($locationError[0]) }
+    return $success
+}
+
+function __dx_visit {
+    param([string]$Destination, [System.Management.Automation.PSCmdlet]$Caller)
+
+    $origin = Get-Location
+    if (-not (__dx_set_location_native $Destination $Caller)) { return $false }
+    __dx_record_visit $origin (Get-Location)
+    return $true
+}
+
+function __dx_record_visit {
+    param($Origin, $Destination)
+
+    if (-not (__dx_is_filesystem_location $Destination)) { return }
+    if (__dx_is_filesystem_location $Origin) {
+        if ($Destination.Path -ceq $Origin.Path -or ($IsWindows -and $Destination.Path -eq $Origin.Path)) { return }
+        __dx_push_path $Origin.Path
+    }
+    __dx_push_path $Destination.Path
 }
 
 function __dx_is_filesystem_location {
@@ -336,7 +356,8 @@ function Set-DxLocation {
                 $resolved = $null
             }
             if ($LASTEXITCODE -eq 0 -and $resolved) {
-                $nativeParameters['Path'] = $resolved
+                $nativeParameters.Remove('Path')
+                $nativeParameters['LiteralPath'] = $resolved
             }
         }
 
@@ -356,17 +377,7 @@ function Set-DxLocation {
     end {
         $steppablePipeline.End()
 
-        $endLocation = Get-Location
-        if (
-            (__dx_is_filesystem_location $endLocation) -and
-            ($endLocation.Path -ne $startLocation.Path) -and
-            (Get-Command dx -ErrorAction SilentlyContinue)
-        ) {
-            if (__dx_is_filesystem_location $startLocation) {
-                __dx_push_path $startLocation.Path
-            }
-            __dx_push_path $endLocation.Path
-        }
+        __dx_record_visit $startLocation (Get-Location)
     }
 }
 
@@ -399,8 +410,9 @@ function Step-Up {
     .LINK
         Undo-Location
     #>
+    [CmdletBinding()]
     param([string]$Selector)
-    __dx_nav_wrapper -Mode up -Selector $Selector
+    __dx_nav_wrapper -Caller $PSCmdlet -Mode up -Selector $Selector
 }
 
 function Undo-Location {
@@ -430,8 +442,9 @@ function Undo-Location {
     .LINK
         Set-RecentLocation
     #>
+    [CmdletBinding()]
     param([string]$Selector)
-    __dx_stack_wrapper -Mode back -Selector $Selector
+    __dx_stack_wrapper -Caller $PSCmdlet -Mode back -Selector $Selector
 }
 
 function Redo-Location {
@@ -462,8 +475,9 @@ function Redo-Location {
     .LINK
         Set-DxLocation
     #>
+    [CmdletBinding()]
     param([string]$Selector)
-    __dx_stack_wrapper -Mode forward -Selector $Selector
+    __dx_stack_wrapper -Caller $PSCmdlet -Mode forward -Selector $Selector
 }
 
 __dx_set_alias up Step-Up
@@ -503,12 +517,11 @@ function Set-RecentLocation {
     .LINK
         Set-DxLocation
     #>
+    [CmdletBinding()]
     param([string]$Query)
     $target = __dx_complete_first (__dx_complete_mode -Mode recents -Word $Query)
     if ($target) {
-        __dx_push_pwd
-        __dx_set_location_native @($target)
-        if ($?) { __dx_push_pwd }
+        $null = __dx_visit $target $PSCmdlet
     }
 }
 

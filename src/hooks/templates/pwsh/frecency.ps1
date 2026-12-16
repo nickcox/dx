@@ -29,12 +29,11 @@ function Set-FrecentLocation {
     .LINK
         Set-DxLocation
     #>
+    [CmdletBinding()]
     param([string]$Query)
     $target = __dx_complete_first (__dx_complete_mode -Mode frecents -Word $Query)
     if ($target) {
-        __dx_push_pwd
-        __dx_set_location_native @($target)
-        if ($?) { __dx_push_pwd }
+        $null = __dx_visit $target $PSCmdlet
     }
 }
 

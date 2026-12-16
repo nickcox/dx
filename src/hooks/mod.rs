@@ -269,7 +269,7 @@ mod tests {
     }
 
     #[test]
-    fn pwsh_jump_wrappers_seed_origin_before_set_location_and_record_destination() {
+    fn pwsh_jump_wrappers_record_origin_and_destination_after_navigation() {
         let output = generate(Shell::Pwsh, &options(false, false));
 
         let cdf = section_between(
@@ -277,32 +277,27 @@ mod tests {
             "function Set-FrecentLocation {",
             "\n__dx_set_alias cdf",
         );
-        assert_eq!(cdf.matches("__dx_push_pwd").count(), 2);
-        assert_contains_in_order(
-            cdf,
-            &[
-                "$target = __dx_complete_first",
-                "if ($target) {",
-                "__dx_push_pwd",
-                "__dx_set_location_native @($target)",
-                "if ($?) { __dx_push_pwd }",
-            ],
-        );
+        assert!(cdf.contains("__dx_visit $target"));
 
         let cdr = section_between(
             &output,
             "function Set-RecentLocation {",
             "\n__dx_set_alias cdr",
         );
-        assert_eq!(cdr.matches("__dx_push_pwd").count(), 2);
+        assert!(cdr.contains("__dx_visit $target"));
+        let visit = section_between(
+            &output,
+            "function __dx_visit {",
+            "\nfunction __dx_is_filesystem_location",
+        );
         assert_contains_in_order(
-            cdr,
+            visit,
             &[
-                "$target = __dx_complete_first",
-                "if ($target) {",
-                "__dx_push_pwd",
-                "__dx_set_location_native @($target)",
-                "if ($?) { __dx_push_pwd }",
+                "$origin = Get-Location",
+                "__dx_set_location_native $Destination",
+                "__dx_record_visit $origin (Get-Location)",
+                "__dx_push_path $Origin.Path",
+                "__dx_push_path $Destination.Path",
             ],
         );
     }

@@ -154,11 +154,11 @@ Skip resolution when `DX_RESOLVE_GUARD` is active. Set it to `1` around the reso
 
 ## PowerShell history recording
 
-After a successful change to a different filesystem location, push the origin if it was also a filesystem path, then the destination. Do not store provider destinations, failed changes or unchanged locations. Push failures do not alter native output or success.
+After a successful change to a different filesystem location, push the origin if it was also a filesystem path, then the destination. Do not store provider destinations, failed changes or unchanged locations. Push failures do not alter native output or success. Pass paths resolved by dx to `Set-Location -LiteralPath`. Keep native parameter binding and wildcard handling for original PowerShell input.
 
 ## PowerShell history steps
 
-`Undo-Location` and `Redo-Location` use `dx stack back` and `dx stack forward`, not fresh pushes. After preview and a successful location change, apply `--target` with the previewed destination.
+`Undo-Location` and `Redo-Location` use `dx stack back` and `dx stack forward`, not fresh pushes. Move to the literal previewed path before applying `--target`. If the move fails, report the location error and leave the session unchanged. If the apply fails, return to the literal origin path.
 
 ## Fish auto-cd
 

@@ -20,3 +20,5 @@ mod hooks_pwsh;
 mod interactive;
 #[path = "menu_cli/noop.rs"]
 mod noop;
+#[path = "menu_cli/pwsh_history.rs"]
+mod pwsh_history;

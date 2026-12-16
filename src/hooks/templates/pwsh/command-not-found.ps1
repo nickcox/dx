@@ -15,9 +15,7 @@ if ($ExecutionContext.InvokeCommand.PSObject.Properties.Name -contains 'CommandN
 
         if ($resolveStatus -ne 0 -or -not $resolved) { return }
 
-        __dx_set_location_native @($resolved)
-        if ($?) {
-            __dx_push_pwd
+        if (__dx_visit $resolved) {
             $dxEventArgs.StopSearch = $true
             $dxEventArgs.CommandScriptBlock = { }
         }
