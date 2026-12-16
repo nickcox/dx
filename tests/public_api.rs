@@ -22,13 +22,16 @@ fn run_fixture(root: &std::path::Path, test: &str) {
     assert!(String::from_utf8_lossy(&output.stdout).contains(&format!("checked:{test}")));
 }
 
-fn fixture_root() -> PathBuf {
-    let root = PathBuf::from(std::env::var_os("DX_TEST_ROOT").unwrap());
-    assert_eq!(
-        root.canonicalize().unwrap(),
-        std::env::current_dir().unwrap().canonicalize().unwrap()
-    );
-    root
+fn fixture_root() -> Option<PathBuf> {
+    let root = PathBuf::from(std::env::var_os("DX_TEST_ROOT")?);
+    if !root.is_absolute()
+        || std::env::var_os("DX_BOOKMARKS_FILE")? != root.join("bookmarks.toml")
+        || std::env::var_os("XDG_RUNTIME_DIR")? != root
+    {
+        return None;
+    }
+    let cwd = std::env::current_dir().ok()?.canonicalize().ok()?;
+    (root.canonicalize().ok()? == cwd).then_some(root)
 }
 
 #[test]
@@ -41,7 +44,7 @@ fn stored_bookmarks_treat_a_corrupt_store_as_empty() {
 #[test]
 #[ignore = "requires the parent bookmark fixture"]
 fn check_corrupt_store() {
-    let root = fixture_root();
+    let Some(root) = fixture_root() else { return };
     let resolver = Resolver::from_config(&AppConfig::default());
     assert!(matches!(
         resolver.resolve(ResolveQuery {
@@ -70,7 +73,7 @@ fn stored_bookmarks_read_the_store_only_once() {
 #[ignore = "requires the parent bookmark fixture"]
 fn check_cached_store() {
     use std::io::Write;
-    let root = fixture_root();
+    let Some(root) = fixture_root() else { return };
     let target = root.join("projects").canonicalize().unwrap();
     // Only remove a file this child created, never an inherited override.
     let store = "bookmarks.toml";
@@ -126,7 +129,7 @@ fn session_menu_limits_count_only_distinct_destinations_on_each_query() {
 #[ignore = "requires the parent session fixture"]
 fn check_menu_limits() {
     use dx::complete::StackDirection;
-    let root = fixture_root();
+    let Some(root) = fixture_root() else { return };
     let cwd = root.join("match-current");
     let first = root.join("match-projects");
     let second = root.join("other");

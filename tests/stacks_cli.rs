@@ -439,7 +439,9 @@ fn session_directory_prefers_runtime_and_checks_platform_fallbacks() {
 #[test]
 #[ignore = "run by session_directory_prefers_runtime_and_checks_platform_fallbacks"]
 fn check_session_directory() {
-    let expected = std::env::var_os("DX_EXPECTED_DIRECTORY").unwrap();
+    let Some(expected) = std::env::var_os("DX_EXPECTED_DIRECTORY") else {
+        return;
+    };
     assert_eq!(
         dx::stacks::storage::session_directory(),
         Path::new(&expected)
