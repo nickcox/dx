@@ -158,10 +158,13 @@ Most users should let generated hooks manage session identity.
 
 ### Session file lifecycle
 
-You do not have to clean these up. `dx` removes session files it has not
-written to for seven days. The sweep runs at most once per process and at most
-once an hour across all of them, coordinated through a marker file in the same
-directory, so a machine with many shells open does not repeatedly rescan.
+Session writes can remove history last modified more than seven days ago.
+Cleanup skips busy sessions. A marker normally limits scans to once an hour.
+Reads and previews do not run cleanup.
+
+Existing session JSON needs no conversion. Upgrade all writers together and
+leave `.session-*.lock` files in place. A writer waits up to two seconds for
+a busy lock. See [session locking and limitations](specs/session-stacks.md#file-replacement).
 
 The effect is that a shell's history survives well beyond the session that
 created it — reusing a `DX_SESSION` value within the week picks up where it left

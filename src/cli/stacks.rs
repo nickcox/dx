@@ -123,10 +123,10 @@ fn run_push(path: &str, cli_session: Option<&str>, output: PathOutput) -> Result
     let target = resolve_absolute_path(path)?;
     output.validate(&target)?;
 
-    let dir = storage::ensure_session_dir()?;
-    let mut stack = storage::read_session(&dir, &session_id)?;
-    let output = stack.push(target)?;
-    storage::write_session(&dir, &session_id, &stack)?;
+    let dir = storage::session_directory();
+    let output = storage::update_session(&dir, &session_id, |stack| {
+        stack.push(target).map_err(CliError::from)
+    })?;
 
     println!("{}", output.display());
     Ok(())
@@ -146,32 +146,38 @@ fn run_step(
         }
     }
     let session_id = resolve_session_id(cli_session)?;
-    let dir = storage::ensure_session_dir()?;
-    let mut stack = storage::read_session(&dir, &session_id)?;
-    // Find the actual stored destination before moving any entries.
-    let (history, empty) = match direction {
-        complete::StackDirection::Back => (&stack.undo, StackError::NothingToUndo),
-        complete::StackDirection::Forward => (&stack.redo, StackError::NothingToRedo),
-    };
-    let mut entries = history.iter().rev().enumerate();
-    let (offset, path) = match target {
-        Some(target) => entries
-            .find(|(_, path)| *path == target)
-            .ok_or_else(|| CliError::StackTargetUnreachable(target.to_owned()))?,
-        None => entries.next().ok_or(empty)?,
-    };
-    output.validate(path)?;
-    let path = path.clone();
-    if !cmd.preview {
-        let step = match direction {
-            complete::StackDirection::Back => SessionStack::undo,
-            complete::StackDirection::Forward => SessionStack::redo,
+    let dir = storage::session_directory();
+    let apply = |stack: &mut SessionStack| -> Result<PathBuf, CliError> {
+        // Find the actual stored destination before moving any entries.
+        let (history, empty) = match direction {
+            complete::StackDirection::Back => (&stack.undo, StackError::NothingToUndo),
+            complete::StackDirection::Forward => (&stack.redo, StackError::NothingToRedo),
         };
-        for _ in 0..=offset {
-            step(&mut stack)?;
+        let mut entries = history.iter().rev().enumerate();
+        let (offset, path) = match target {
+            Some(target) => entries
+                .find(|(_, path)| *path == target)
+                .ok_or_else(|| CliError::StackTargetUnreachable(target.to_owned()))?,
+            None => entries.next().ok_or(empty)?,
+        };
+        output.validate(path)?;
+        let path = path.clone();
+        if !cmd.preview {
+            let step = match direction {
+                complete::StackDirection::Back => SessionStack::undo,
+                complete::StackDirection::Forward => SessionStack::redo,
+            };
+            for _ in 0..=offset {
+                step(stack)?;
+            }
         }
-        storage::write_session(&dir, &session_id, &stack)?;
-    }
+        Ok(path)
+    };
+    let path = if cmd.preview {
+        apply(&mut storage::read_session(&dir, &session_id)?)?
+    } else {
+        storage::update_session(&dir, &session_id, apply)?
+    };
     println!("{}", path.display());
     Ok(())
 }
@@ -182,7 +188,7 @@ pub fn run_list(
     cli_session: Option<&str>,
 ) -> Result<(), CliError> {
     let session_id = resolve_session_id(cli_session)?;
-    let dir = storage::ensure_session_dir()?;
+    let dir = storage::session_directory();
     let stack = storage::read_session(&dir, &session_id)?;
 
     let mut paths = Vec::new();
@@ -211,24 +217,23 @@ pub fn run_list(
 
 pub fn run_clear(direction: StackListDirection, cli_session: Option<&str>) -> Result<(), CliError> {
     let session_id = resolve_session_id(cli_session)?;
-    let dir = storage::ensure_session_dir()?;
-    let mut stack = storage::read_session(&dir, &session_id)?;
+    let dir = storage::session_directory();
+    storage::update_session(&dir, &session_id, |stack| {
+        if matches!(
+            direction,
+            StackListDirection::Back | StackListDirection::Both
+        ) {
+            stack.undo.clear();
+        }
+        if matches!(
+            direction,
+            StackListDirection::Forward | StackListDirection::Both
+        ) {
+            stack.redo.clear();
+        }
 
-    if matches!(
-        direction,
-        StackListDirection::Back | StackListDirection::Both
-    ) {
-        stack.undo.clear();
-    }
-    if matches!(
-        direction,
-        StackListDirection::Forward | StackListDirection::Both
-    ) {
-        stack.redo.clear();
-    }
-
-    storage::write_session(&dir, &session_id, &stack)?;
-    Ok(())
+        Ok(())
+    })
 }
 
 fn resolve_session_id(cli_session: Option<&str>) -> Result<String, CliError> {

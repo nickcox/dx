@@ -11,8 +11,26 @@ pub(crate) type Guard = nix::fcntl::Flock<File>;
 pub(crate) type Guard = File;
 
 pub(crate) fn acquire(path: &Path, timeout: Duration) -> io::Result<Guard> {
-    let start = Instant::now();
+    acquire_with(OpenOptions::new(), path, timeout)
+}
+
+pub(crate) fn acquire_private(path: &Path, timeout: Duration) -> io::Result<Guard> {
     let mut options = OpenOptions::new();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600).custom_flags(nix::libc::O_NOFOLLOW);
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        options.custom_flags(windows_sys::Win32::Storage::FileSystem::FILE_FLAG_OPEN_REPARSE_POINT);
+    }
+    acquire_with(options, path, timeout)
+}
+
+fn acquire_with(mut options: OpenOptions, path: &Path, timeout: Duration) -> io::Result<Guard> {
+    let start = Instant::now();
     options.create(true).truncate(false).read(true).write(true);
     loop {
         match try_lock(&mut options, path) {

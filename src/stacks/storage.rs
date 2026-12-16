@@ -25,6 +25,8 @@ pub enum StorageError {
     InvalidSessionId(String),
     #[error("failed to create session directory {path}: {source}")]
     CreateSessionDir { path: String, source: io::Error },
+    #[error("failed to lock session file {path}: {source}")]
+    LockSession { path: String, source: io::Error },
     #[error("failed to read session file {path}: {source}")]
     ReadSession { path: String, source: io::Error },
     #[error("failed to write session file {path}: {source}")]
@@ -81,8 +83,6 @@ pub fn read_session(dir: &Path, session_id: &str) -> Result<SessionStack, Storag
             source,
         });
     }
-    maybe_cleanup_stale(dir);
-
     read_session_file(&path)
 }
 
@@ -140,32 +140,79 @@ fn read_session_file(path: &Path) -> Result<SessionStack, StorageError> {
     Ok(stack)
 }
 
+// Stable across processes and releases. Fold case for case-insensitive filesystems.
+// Never remove a lock file: a waiter may already have it open.
+fn lock_session(target: &Path, timeout: Duration) -> io::Result<common::lock::Guard> {
+    let id = target.file_stem().unwrap().to_str().unwrap();
+    let slot = id.bytes().fold(0u8, |hash, byte| {
+        hash.wrapping_mul(31)
+            .wrapping_add(byte.to_ascii_lowercase())
+    });
+    let sibling = target.with_file_name(format!(".session-{slot:02x}.lock"));
+    check_optional_file(&sibling)?;
+    common::lock::acquire_private(&sibling, timeout)
+}
+
+fn check_optional_file(path: &Path) -> io::Result<()> {
+    match directory::check_file(path) {
+        Ok(_) => Ok(()),
+        Err(err) if err.kind() == io::ErrorKind::NotFound => Ok(()),
+        Err(err) => Err(err),
+    }
+}
+
+fn begin_write(dir: &Path, target: &Path) -> Result<common::lock::Guard, StorageError> {
+    ensure_dir(dir)?;
+    check_optional_file(target).map_err(|source| StorageError::WriteSession {
+        path: target.display().to_string(),
+        source,
+    })?;
+    // Cleanup takes one lock at a time, before this writer owns any lock.
+    maybe_cleanup_stale(dir);
+    lock_session(target, Duration::from_secs(2)).map_err(|source| StorageError::LockSession {
+        path: target.display().to_string(),
+        source,
+    })
+}
+
+pub(crate) fn update_session<T, E: From<StorageError>>(
+    dir: &Path,
+    session_id: &str,
+    change: impl FnOnce(&mut SessionStack) -> Result<T, E>,
+) -> Result<T, E> {
+    let target = session_file_path(dir, session_id)?;
+    let _guard = begin_write(dir, &target)?;
+    let mut stack = read_session(dir, session_id)?;
+    let result = change(&mut stack)?;
+    replace_session(&target, &stack)?;
+    Ok(result)
+}
+
 pub fn write_session(
     dir: &Path,
     session_id: &str,
     stack: &SessionStack,
 ) -> Result<(), StorageError> {
     let target = session_file_path(dir, session_id)?;
+    let _guard = begin_write(dir, &target)?;
+    replace_session(&target, stack)
+}
+
+fn replace_session(target: &Path, stack: &SessionStack) -> Result<(), StorageError> {
     stack
         .validate()
         .map_err(|source| StorageError::InvalidSession {
             path: target.display().to_string(),
             source,
         })?;
-    ensure_dir(dir)?;
-    if let Err(source) = directory::check_file(&target)
-        && source.kind() != io::ErrorKind::NotFound
-    {
-        return Err(StorageError::WriteSession {
-            path: target.display().to_string(),
-            source,
-        });
-    }
-    maybe_cleanup_stale(dir);
+    check_optional_file(target).map_err(|source| StorageError::WriteSession {
+        path: target.display().to_string(),
+        source,
+    })?;
 
     let payload = serde_json::to_vec(stack).map_err(StorageError::SerializeSession)?;
 
-    common::write_private_atomic(&target, &payload).map_err(|err| {
+    common::write_private_atomic(target, &payload).map_err(|err| {
         common::map_atomic_write_error(
             err,
             |source| StorageError::WriteSession {
@@ -192,6 +239,15 @@ pub fn cleanup_stale(dir: &Path, ttl: Duration) {
 
     let now = SystemTime::now();
     for path in stale_session_paths(entries, now, ttl) {
+        remove_if_stale(&path, ttl);
+    }
+}
+
+fn remove_if_stale(path: &Path, ttl: Duration) {
+    let Ok(_guard) = lock_session(path, Duration::ZERO) else {
+        return;
+    };
+    if is_stale(path, SystemTime::now(), ttl) {
         let _ = fs::remove_file(path);
     }
 }
@@ -214,9 +270,15 @@ fn stale_session_path(entry: DirEntry, now: SystemTime, ttl: Duration) -> Option
         return None;
     }
 
-    let modified = directory::check_file(&path).ok()?.modified().ok()?;
-    let age = now.duration_since(modified).ok()?;
-    (age > ttl).then_some(path)
+    is_stale(&path, now, ttl).then_some(path)
+}
+
+fn is_stale(path: &Path, now: SystemTime, ttl: Duration) -> bool {
+    directory::check_file(path)
+        .and_then(|meta| meta.modified())
+        .ok()
+        .and_then(|modified| now.duration_since(modified).ok())
+        .is_some_and(|age| age > ttl)
 }
 
 fn session_file_path(dir: &Path, session_id: &str) -> Result<PathBuf, StorageError> {
@@ -378,6 +440,23 @@ mod tests {
         cleanup_stale(dir.path(), Duration::from_secs(0));
 
         assert!(!stale.exists());
+    }
+
+    #[test]
+    fn cleanup_rechecks_a_candidate_replaced_after_the_scan() {
+        let dir = make_temp_dir("cleanup-refreshed");
+        let path = dir.path().join("a.json");
+        let old = fs::File::create(&path).unwrap();
+        old.set_modified(SystemTime::UNIX_EPOCH + Duration::from_secs(1))
+            .unwrap();
+        drop(old);
+        let ttl = Duration::from_secs(3600);
+        let candidates =
+            stale_session_paths(fs::read_dir(dir.path()).unwrap(), SystemTime::now(), ttl);
+        assert_eq!(candidates, std::slice::from_ref(&path));
+        write_session(dir.path(), "a", &SessionStack::default()).unwrap();
+        remove_if_stale(&candidates[0], ttl);
+        assert!(path.exists());
     }
 
     #[test]

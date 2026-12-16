@@ -4,7 +4,7 @@ How `dx stack` records visits and moves through them.
 
 ## Storage directory
 
-Stack commands create `dx-sessions` under an absolute `XDG_RUNTIME_DIR`. Otherwise they use `dx-sessions-<effective UID>` in the Unix temporary directory or `dx-sessions-local` under `LOCALAPPDATA` on Windows. Completion does not create the directory. See [storage requirements and upgrade behaviour](../configuration.md#xdg_runtime_dir).
+Stack writes create `dx-sessions` under an absolute `XDG_RUNTIME_DIR`. Otherwise they use `dx-sessions-<effective UID>` in the Unix temporary directory or `dx-sessions-local` under `LOCALAPPDATA` on Windows. Listing, completion and previews do not create files or directories. See [storage requirements and upgrade behaviour](../configuration.md#xdg_runtime_dir).
 
 ## Session identity
 
@@ -38,10 +38,16 @@ After visiting A, B and C, going back to B makes C available again. Pushing D fr
 
 Write JSON to a temporary file alongside the session file and rename it over the old version. This avoids exposing partial writes. A failed replacement leaves the old version available.
 
+Push, clear, back and forward lock before reading and release after replacement or failure. A writer retries a busy lock every 10 ms for up to two seconds. A timeout fails the command without saving the change. Shell hooks may silently miss that visit. In one local macOS debug build, 50 uncontended pushes after warm-up took a median of 5.1 ms per command including process startup. This is not a latency guarantee.
+
+Session IDs share 256 possible `.session-xx.lock` files. Different IDs can wait on the same lock but keep separate histories where the filesystem distinguishes their names. Locks require a filesystem that supports local locking and atomic replacement. Existing JSON needs no migration. Upgrade all writers together: older binaries and manual edits ignore the locks. Leave lock files in place, even after a crash. The OS releases the lock when the process exits.
+
+Reads do not wait for writers. Preview and apply are separate commands. No lock covers the shell changing directory. Apply checks that the target is still reachable, not that the history is identical to the preview.
+
 ## Output
 
 Push, back and forward print one absolute path and a newline on success (exit 0). Failure leaves stdout empty and reports on stderr with non-zero status. [List](stack-inspection.md) and [clear](stack-maintenance.md) are separate operations, not flags to combine with a step.
 
 ## Stale sessions
 
-Reads and writes can trigger best-effort cleanup of valid session filenames older than seven days by modification time. A process checks once and a `.last-cleanup` marker normally limits scans to hourly. Metadata and removal errors do not fail the command. **Caution:** the requested session is not exempt, so even a read can remove expired history.
+Before taking its own lock, a writer can sweep session files last modified more than seven days ago, including the requested session. A process checks once and a `.last-cleanup` marker normally limits scans to hourly. Cleanup skips busy locks and checks file safety and age again under the writer lock before deletion. Cleanup errors do not fail the command.
