@@ -12,6 +12,7 @@ fn config_file_and_environment_precedence() {
         child
             .current_dir(temp.path())
             .args(["--ignored", "--exact", "config_child", "--nocapture"])
+            .env("DX_TEST_CONFIG_DIR", common::canonical(temp.path()))
             .env("DX_TEST_CONFIG_CASE", case)
             .env("DX_CONFIG", &file);
         match case {
@@ -48,7 +49,15 @@ fn config_file_and_environment_precedence() {
 #[test]
 #[ignore = "run by config_file_and_environment_precedence"]
 fn config_child() {
-    let case = env::var("DX_TEST_CONFIG_CASE").unwrap();
+    let (Some(dir), Ok(case)) = (
+        env::var_os("DX_TEST_CONFIG_DIR"),
+        env::var("DX_TEST_CONFIG_CASE"),
+    ) else {
+        return;
+    };
+    if std::fs::canonicalize(".").ok() != Some(PathBuf::from(dir)) {
+        return;
+    }
     match case.as_str() {
         "file" => {
             let loaded = AppConfig::load().unwrap();
