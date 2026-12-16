@@ -364,6 +364,53 @@ mod tests {
     }
 
     #[test]
+    fn read_rejects_relative_paths_in_each_session_field() {
+        let dir = make_temp_dir("read-relative");
+        for (id, contents) in [
+            ("1", r#"{"cwd":"relative"}"#),
+            ("2", r#"{"undo":["relative"]}"#),
+            ("3", r#"{"redo":["relative"]}"#),
+        ] {
+            let file = dir.path().join(format!("{id}.json"));
+            seed_file(&file, contents);
+            assert!(matches!(
+                read_session(dir.path(), id),
+                Err(StorageError::InvalidSession {
+                    source: crate::stacks::StackError::PathNotAbsolute(_),
+                    ..
+                })
+            ));
+            assert_eq!(fs::read_to_string(file).unwrap(), contents);
+        }
+    }
+
+    #[test]
+    fn oversized_history_survives_read_and_redo_until_a_new_push() {
+        use crate::stacks::MAX_DEPTH;
+
+        let dir = make_temp_dir("read-oversized");
+        let stack = SessionStack {
+            cwd: Some(dir.path().join("current")),
+            undo: (0..=MAX_DEPTH)
+                .map(|i| dir.path().join(i.to_string()))
+                .collect(),
+            redo: vec![dir.path().join("next")],
+        };
+        let file = dir.path().join("123.json");
+        let contents = serde_json::to_string(&stack).unwrap();
+        seed_file(&file, &contents);
+
+        let mut loaded = read_session(dir.path(), "123").unwrap();
+        assert_eq!(loaded, stack);
+        assert_eq!(fs::read_to_string(file).unwrap(), contents);
+        loaded.redo().unwrap();
+        assert_eq!(loaded.undo.len(), MAX_DEPTH + 2);
+        loaded.push(dir.path().join("new")).unwrap();
+        assert_eq!(loaded.undo.len(), MAX_DEPTH);
+        assert_eq!(loaded.undo[0], dir.path().join("3"));
+    }
+
+    #[test]
     fn write_then_read_round_trip_succeeds() {
         let dir = make_temp_dir("write-read");
         let mut stack = SessionStack::default();

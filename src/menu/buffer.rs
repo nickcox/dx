@@ -90,16 +90,6 @@ fn command_to_mode(command: &str) -> Option<CompletionMode> {
     }
 }
 
-/// Parses a command-line buffer at the given cursor byte position to extract
-/// the completion mode, query string, and replacement byte range.
-///
-/// Returns `None` if the buffer is empty, the cursor precedes the end of the
-/// command token, or the command token is not a recognized navigation command.
-#[cfg(test)]
-fn parse_buffer(buffer: &str, cursor: usize) -> Option<ParsedBuffer> {
-    parse_buffer_with_mode(buffer, cursor, false)
-}
-
 pub fn parse_buffer_with_override_mode(
     buffer: &str,
     cursor: usize,
@@ -324,6 +314,10 @@ mod tests {
 
     fn builtin(mode: CompletionMode) -> MenuMode {
         MenuMode::Completion(mode)
+    }
+
+    fn parse_buffer(buffer: &str, cursor: usize) -> Option<ParsedBuffer> {
+        parse_buffer_with_mode(buffer, cursor, false)
     }
 
     fn parse_psreadline(buffer: &str) -> Option<ParsedBuffer> {

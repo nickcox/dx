@@ -102,18 +102,6 @@ impl SessionStack {
         self.cwd = Some(next.clone());
         Ok(next)
     }
-
-    #[cfg(test)]
-    fn sanitize(&mut self) {
-        if let Some(path) = self.cwd.as_ref()
-            && !path.is_absolute()
-        {
-            self.cwd = None;
-        }
-        self.undo.retain(|path| path.is_absolute());
-        self.redo.retain(|path| path.is_absolute());
-        self.truncate_to_max_depth();
-    }
 }
 
 fn ensure_absolute(path: &Path) -> Result<(), StackError> {
@@ -304,38 +292,6 @@ mod tests {
             stack.undo().expect("undo"),
             p(&format!("/dir{}", MAX_DEPTH + 7))
         );
-    }
-
-    #[test]
-    fn sanitize_trims_an_oversized_stack_from_an_earlier_version() {
-        let mut stack = SessionStack {
-            cwd: Some(p("/now")),
-            undo: (0..MAX_DEPTH * 3).map(|i| p(&format!("/old{i}"))).collect(),
-            redo: Vec::new(),
-        };
-
-        stack.sanitize();
-
-        assert_eq!(stack.undo.len(), MAX_DEPTH);
-        assert_eq!(
-            stack.undo.last(),
-            Some(&p(&format!("/old{}", MAX_DEPTH * 3 - 1)))
-        );
-    }
-
-    #[test]
-    fn sanitize_drops_relative_entries() {
-        let mut stack = SessionStack {
-            cwd: Some(PathBuf::from("relative")),
-            undo: vec![p("/a"), PathBuf::from("b")],
-            redo: vec![p("/c"), PathBuf::from("d")],
-        };
-
-        stack.sanitize();
-
-        assert_eq!(stack.cwd, None);
-        assert_eq!(stack.undo, vec![p("/a")]);
-        assert_eq!(stack.redo, vec![p("/c")]);
     }
 
     #[test]
