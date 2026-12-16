@@ -82,7 +82,9 @@ fn home_resolver_child() {
             vec![self.0.clone()]
         }
     }
-    let case = std::env::var("DX_TEST_HOME_CASE").unwrap();
+    let Ok(case) = std::env::var("DX_TEST_HOME_CASE") else {
+        return;
+    };
     let cwd = std::env::current_dir().unwrap();
     match case.as_str() {
         "missing" => {
@@ -212,7 +214,7 @@ fn list_mode_returns_candidates_for_ambiguity() {
         .arg("resolve")
         .arg("--list")
         .arg("pro/al")
-        .env("DX_SEARCH_ROOTS", root.display().to_string())
+        .env("DX_SEARCH_ROOTS", "root")
         .current_dir(cwd.path())
         .output()
         .expect("run dx");
@@ -287,7 +289,7 @@ fn resolves_delimiter_aware_segment_query() {
     let output = common::dx()
         .arg("resolve")
         .arg("cd-e")
-        .env("DX_SEARCH_ROOTS", root.display().to_string())
+        .env("DX_SEARCH_ROOTS", "root")
         .current_dir(cwd.path())
         .output()
         .expect("run dx delimiter-aware resolve");
@@ -310,7 +312,7 @@ fn resolves_doubled_period_segment_query() {
     let output = common::dx()
         .arg("resolve")
         .arg("p..shell")
-        .env("DX_SEARCH_ROOTS", root.display().to_string())
+        .env("DX_SEARCH_ROOTS", "root")
         .env("DX_CASE_SENSITIVE", "false")
         .current_dir(cwd.path())
         .output()
@@ -380,7 +382,7 @@ fn resolve_exit_code_is_one_directory_or_failure() {
                 .arg("resolve")
                 .args(&flags)
                 .arg(case.query)
-                .env("DX_SEARCH_ROOTS", root.display().to_string())
+                .env("DX_SEARCH_ROOTS", "root")
                 .current_dir(cwd.path())
                 .output()
                 .expect("run dx");
@@ -425,7 +427,7 @@ fn json_not_found_writes_json_and_no_stderr() {
 
     let output = common::dx()
         .args(["resolve", "--json", "nothing-matches-this"])
-        .env("DX_SEARCH_ROOTS", cwd.path().display().to_string())
+        .env("DX_SEARCH_ROOTS", ".")
         .current_dir(cwd.path())
         .output()
         .expect("run dx");
