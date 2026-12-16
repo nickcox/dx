@@ -350,7 +350,7 @@ pub fn render_fish_menu_mapping_cases(mappings: &[MenuCommandMapping]) -> String
         .map(|mapping| {
             let command = quote_if_special(mapping.command());
             format!(
-                "    case {command}\n      set -l dx_menu_mode {}",
+                "    case {command}\n      set dx_menu_mode {}",
                 mapping.mode().as_cli_arg()
             )
         })

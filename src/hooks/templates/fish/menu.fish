@@ -8,7 +8,8 @@ function __dx_menu_complete
   set -l buf (commandline)
   set -l cur (commandline -C)
   set -l cur_prefix (string sub -l $cur -- "$buf")
-  set cur (string length --bytes -- "$cur_prefix")
+  # dx takes a byte cursor but returns Fish replacement offsets in characters.
+  set cur (printf '%s' "$cur_prefix" | command wc -c | string trim)
   set -l first (string split ' ' -- "$buf")[1]
   set -l dx_menu_mode
 
@@ -21,11 +22,11 @@ __DX_FISH_MENU_MAPPING_CASES__
       return
   end
 
+  set -l mode_args
   if test -n "$dx_menu_mode"
-    set -l json (dx menu --shell fish --mode "$dx_menu_mode" --buffer "$buf" --cursor $cur --cwd "$PWD" --session "$DX_SESSION" </dev/tty 2>/dev/tty)
-  else
-    set -l json (dx menu --shell fish --buffer "$buf" --cursor $cur --cwd "$PWD" --session "$DX_SESSION" </dev/tty 2>/dev/tty)
+    set mode_args --mode "$dx_menu_mode"
   end
+  set -l json (dx menu --shell fish $mode_args --buffer "$buf" --cursor $cur --cwd "$PWD" --session "$DX_SESSION" </dev/tty 2>/dev/tty)
   if test $status -ne 0
     commandline -f complete
     return
@@ -91,7 +92,7 @@ __DX_FISH_MENU_MAPPING_CASES__
   set -l prefix (string sub -l $rs -- "$buf")
   set -l suffix (string sub -s (math $re + 1) -- "$buf")
   commandline -r -- "$prefix$value$suffix"
-  commandline -C (math $rs + (string length "$value"))
+  commandline -C (math $rs + (string length -- "$value"))
   if test "$terminal" = "dirty"
     commandline -f repaint
   end

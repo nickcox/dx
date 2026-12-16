@@ -87,6 +87,10 @@ With all optional integrations:
 dx init fish --menu --command-not-found | source
 ```
 
+With `--menu`, Tab tries the menu for navigation commands and mapped commands.
+If the menu fails or returns no action, Fish runs its usual completion. Cancelling
+leaves the line unchanged and moves the cursor to the end.
+
 Reload the profile:
 
 ```fish

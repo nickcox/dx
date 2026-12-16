@@ -226,8 +226,8 @@ fn init_fish_menu_with_mappings_emits_shared_helper_mode_routing() {
 
     assert!(output.status.success());
     let stdout = String::from_utf8_lossy(&output.stdout);
-    assert!(stdout.contains("case ls\n      set -l dx_menu_mode path"));
-    assert!(stdout.contains("dx menu --shell fish --mode \"$dx_menu_mode\" --buffer \"$buf\""));
+    assert!(stdout.contains("case ls\n      set dx_menu_mode path"));
+    assert!(stdout.contains("dx menu --shell fish $mode_args --buffer \"$buf\""));
 }
 
 #[test]
@@ -258,7 +258,7 @@ fn init_non_pwsh_menu_mappings_remain_literal_command_registrations() {
 
     assert!(bash_stdout.contains("Get-ChildItem) __dx_menu_mode=\"path\" ;;"));
     assert!(zsh_stdout.contains("'Get-ChildItem') __dx_menu_mode=\"path\" ;;"));
-    assert!(fish_stdout.contains("case 'Get-ChildItem'\n      set -l dx_menu_mode path"));
+    assert!(fish_stdout.contains("case 'Get-ChildItem'\n      set dx_menu_mode path"));
     assert!(!bash_stdout.contains("Get-Alias -Definition"));
     assert!(!zsh_stdout.contains("Get-Alias -Definition"));
     assert!(!fish_stdout.contains("Get-Alias -Definition"));
