@@ -135,7 +135,24 @@ end
 
 # Fish's cd function checks operand counts and implements cd -. Save it only once.
 if not functions -q __dx_fish_cd
-  functions -c cd __dx_fish_cd; or functions -c __dx_cd_native __dx_fish_cd
+  # An older dx hook replaced cd without saving Fish's function. Restore only
+  # the embedded definition or the one installed alongside the running Fish.
+  if functions cd | string match -q '*__dx_*'
+    if builtin status get-file functions/cd.fish >/dev/null 2>/dev/null
+      builtin status get-file functions/cd.fish | builtin source
+    else
+      set -l __dx_fish (builtin status fish-path)
+      set -l __dx_stock_cd (builtin string replace -r '/bin/fish$' '/share/fish/functions/cd.fish' -- "$__dx_fish")
+      if builtin string match -q -- '/*/bin/fish' "$__dx_fish"; and test "$__dx_stock_cd" = "$__fish_data_dir/functions/cd.fish"; and test -f "$__dx_stock_cd"
+        builtin source "$__dx_stock_cd"
+      end
+    end
+  end
+  if functions cd | string match -q '*__dx_*'; or not functions -q cd
+    functions -c __dx_cd_native __dx_fish_cd
+  else
+    functions -c cd __dx_fish_cd
+  end
 end
 
 function __dx_cd_with_abbreviation
@@ -146,12 +163,18 @@ function __dx_cd_with_abbreviation
     set __dx_path_arg "$argv[2]"
   end
   if test -n "$__dx_path_arg"; and not string match -q -- '-*' "$__dx_path_arg"; and not test -d "$__dx_path_arg"; and type -q dx
-    set -l __dx_resolved (dx resolve "$__dx_path_arg" 2>/dev/null)
+    set -l __dx_resolved
+    if string match -q -- '../*' "$__dx_path_arg"
+      # Fish command substitutions share the caller's directory. Change to the
+      # logical parent in a separate process and pass both paths as arguments.
+      set -l parts (string match -r '^((?:\.\./+)+)(.*)$' -- "$__dx_path_arg")
+      set __dx_resolved (/bin/sh -c 'cd -L "$1" && exec dx resolve "./$2"' sh "$PWD/$parts[2]" "$parts[3]" 2>/dev/null)
+    else
+      set __dx_resolved (dx resolve "$__dx_path_arg" 2>/dev/null)
+    end
     if test $status -eq 0; and test -n "$__dx_resolved"
-      # The logical parent can contain a directory that the physical -d check missed.
-      if string match -q -- '*/../*' "/$__dx_path_arg/"
-        __dx_fish_cd $argv 2>/dev/null; and return 0
-      end
+      # Native lookup also checks logical paths and CDPATH.
+      __dx_fish_cd $argv 2>/dev/null; and return 0
       set argv[-1] "$__dx_resolved"
     end
   end

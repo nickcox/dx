@@ -101,6 +101,21 @@ __dx_jump_mode() {
   return 0
 }
 
+# Run in a command substitution so the shell can apply its own -L/-P rules
+# to leading parent components without changing directory in the calling shell.
+__dx_resolve_cd() {
+  local __dx_query="$1"
+  shift
+  if [[ "$__dx_query" == ../* ]]; then
+    while [[ "$__dx_query" == ../* ]]; do
+      builtin cd "$@" .. >/dev/null || return 1
+      __dx_query="${__dx_query#../}"
+    done
+    __dx_query="./$__dx_query"
+  fi
+  dx resolve "$__dx_query"
+}
+
 cd() {
   local __dx_origin="$PWD" __dx_path_arg="" __dx_resolved __dx_arg
   local -a __dx_flags=()
@@ -117,9 +132,10 @@ cd() {
     __dx_path_arg="${!#}"
   fi
   if [[ -n "$__dx_path_arg" && "$__dx_path_arg" != -* && ! -d "$__dx_path_arg" ]] &&
-     command -v dx >/dev/null 2>&1 && __dx_resolved="$(dx resolve "$__dx_path_arg" 2>/dev/null)" && [[ -n "$__dx_resolved" ]]; then
-    # The logical parent can contain a directory that the physical -d check missed.
-    if [[ "/$__dx_path_arg/" != */../* ]] || ! __dx_cd_native "$@" 2>/dev/null; then
+     command -v dx >/dev/null 2>&1 &&
+     __dx_resolved="$(__dx_resolve_cd "$__dx_path_arg" "${__dx_flags[@]}" 2>/dev/null)" && [[ -n "$__dx_resolved" ]]; then
+    # Native lookup also checks logical paths, CDPATH and cdable_vars.
+    if ! __dx_cd_native "$@" 2>/dev/null; then
       __dx_cd_native "${__dx_flags[@]}" "$__dx_resolved" || return $?
     fi
   else

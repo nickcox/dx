@@ -18,6 +18,7 @@ fn compare(shell: &str, options: &[&str]) {
         "target/projects-other",
         "logical/logical",
         "logical/-dir",
+        "lookup/proj",
     ] {
         fs::create_dir_all(root.join(dir)).unwrap();
     }
@@ -41,7 +42,7 @@ exec "$REAL_DX" "$@"
     fs::set_permissions(shim, fs::Permissions::from_mode(0o755)).unwrap();
     let visits = root.join("visits");
     let mut failures = Vec::new();
-    for (start, args, native) in [
+    let mut cases: Vec<_> = [
         ("logical", "", ""),
         ("logical", "projects extra", "projects extra"),
         ("logical", "proj extra", "proj extra"),
@@ -51,6 +52,11 @@ exec "$REAL_DX" "$@"
         ("logical/link", "..", ".."),
         ("logical/link", ".", "."),
         ("logical/link", "../projects", "../projects"),
+        ("logical/link", "../proj", "../projects"),
+        ("logical/link", "-L ../proj", "-L ../projects"),
+        ("logical/link", "-P ../proj", "-P ../projects-other"),
+        ("logical/link", "-- ../proj", "-- ../projects"),
+        ("logical/link/child", "../../proj", "../../projects"),
         ("logical/link", "child", "child"),
         ("logical/link", "-L child", "-L child"),
         ("logical/link", "-P child", "-P child"),
@@ -59,23 +65,51 @@ exec "$REAL_DX" "$@"
         ("logical", "-P link/..", "-P link/.."),
         ("logical/link", "-- ..", "-- .."),
         ("logical", "-- -dir", "-- -dir"),
+        ("logical", "-- -di", "-- -di"),
         ("logical", "-", "-"),
         ("logical", "missing", "missing"),
         ("logical", "proj", "projects"),
         ("logical/logical", "../proj", "../projects"),
         ("logical", "-- proj", "-- projects"),
         ("logical", "-P proj", "-P projects"),
-    ] {
+    ]
+    .into_iter()
+    .map(|(start, args, native)| (start, args, native, "", ""))
+    .collect();
+    let cdpath = if shell == "fish" {
+        "set -gx CDPATH \"$ROOT/lookup\""
+    } else {
+        "CDPATH=\"$ROOT/lookup\""
+    };
+    cases.push(("logical", "proj", "proj", "", cdpath));
+    cases.push(("logical", "proje", "projects", "", cdpath));
+    if shell == "fish" {
+        // Simulate an upgrade from a hook that recorded visits around builtin cd.
+        let old = "function cd; __dx_push_pwd; __dx_cd_native $argv; or return $status; __dx_push_pwd; end;";
+        for before in [old, "source \"$ROOT/hook\";"] {
+            cases.push(("logical", "proj", "projects", before, ""));
+            cases.push(("logical", "projects extra", "projects extra", before, ""));
+            cases.push(("logical", "-", "-", before, ""));
+        }
+    } else {
+        let vars = if shell == "bash" {
+            "shopt -s cdable_vars; proj=\"$ROOT/other\""
+        } else {
+            "setopt cdablevars; proj=\"$ROOT/other\""
+        };
+        cases.push(("logical", "proj", "proj", "", vars));
+    }
+    for (start, args, native, before_hook, lookup_setup) in cases {
         let run = |wrapped: bool| {
             let setup = if wrapped {
-                "source \"$ROOT/hook\""
+                format!("{before_hook} source \"$ROOT/hook\"")
             } else {
-                "true"
+                String::from("true")
             };
             let operands = if wrapped { args } else { native };
             let status = if shell == "fish" { "$status" } else { "$?" };
             let script = format!(
-                "{setup}; cd {start} || exit 90; printf '%s\\n' \"$PWD\"; true > \"$ROOT/visits\"; cd {operands} >/dev/null; printf '%s\\n%s\\n' {status} \"$PWD\"; /bin/pwd -P"
+                "{setup}; cd {start} || exit 90; printf '%s\\n' \"$PWD\"; true > \"$ROOT/visits\"; {lookup_setup}\ncd {operands} >/dev/null; printf '%s\\n%s\\n' {status} \"$PWD\"; /bin/pwd -P"
             );
             let out = common::command(shell)
                 .args(options)
@@ -113,7 +147,7 @@ exec "$REAL_DX" "$@"
         let recorded = fs::read_to_string(&visits).unwrap();
         if actual != expected || recorded != history {
             failures.push(format!(
-                "{start}: cd {args}: expected {expected:?}, got {actual:?}, pushes {recorded:?}"
+                "{before_hook} {lookup_setup} {start}: cd {args}: expected {expected:?}, got {actual:?}, pushes {recorded:?}"
             ));
         }
     }

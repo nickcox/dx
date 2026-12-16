@@ -126,11 +126,13 @@ Native `cd` or `Set-Location` handles home navigation. Bash, Zsh and Fish try to
 
 ## Path arguments
 
-Bash, Zsh and Fish pass existing directories to native `cd` so the shell handles symlinks and `..`. For a single missing path, try `dx resolve`. If resolution fails or dx is absent, pass the original arguments to native `cd`. Only after a successful change to a different `$PWD`, record the origin and then the destination.
+In Bash, Zsh and Fish, an exact native `cd` match takes precedence over a dx abbreviation. This includes `CDPATH` and, when enabled, Bash’s `cdable_vars` and Zsh’s `CDABLE_VARS`. For a shortened path starting with `../`, resolve the abbreviation from the logical parent by default. For example, if `logical/link` points to `target/sub`, `cd ../proj` searches under `logical`, while `cd -P ../proj` searches under `target` in Bash and Zsh.
+
+If resolution fails or dx is absent, pass the original arguments to native `cd`. Only after a successful change to a different `$PWD`, record the origin and then the destination.
 
 ## Flags
 
-Bash and Zsh allow `-L` and `-P` before an abbreviation. All three shells allow `--`. Pass other options and extra operands unchanged to the shell, including Zsh’s `cd old new` substitution. Fish uses its original `cd` function for argument checks and `cd -`. PowerShell uses its own parameter binding rather than emulating POSIX flags.
+Bash and Zsh allow `-L` and `-P` before an abbreviation. All three shells allow `--` before an abbreviation, but a path starting with `-` is always passed to native `cd` without expansion, even after `--`. Pass other options and extra operands unchanged to the shell, including Zsh’s `cd old new` substitution. Fish uses its original `cd` function for argument checks and `cd -`. PowerShell uses its own parameter binding rather than emulating POSIX flags.
 
 ## Path-like unknown commands
 
