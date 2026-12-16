@@ -121,14 +121,17 @@ for permanent settings.
 ## 5. Bookmark a directory
 
 `add` replaces an existing name without asking. This Bash or Zsh exercise
-uses a new, private [bookmark file](./configuration.md#dx_bookmarks_file)
-inside a subshell. Start at the practice root with the hook loaded and
+uses a private [bookmark file](./configuration.md#dx_bookmarks_file) and
+[session history](./configuration.md#session-storage) inside a subshell. Start at the practice root with the hook loaded and
 default search roots. Run the **whole block**:
 
 ```bash
 (
   demo=$(mktemp -d "$PWD/dx-demo.XXXXXXXX") || exit 1
-  export DX_BOOKMARKS_FILE="$demo/bookmarks.json" || exit 1
+  mkdir -m 700 "$demo/runtime" || exit 1
+  export XDG_RUNTIME_DIR="$demo/runtime" || exit 1
+  export DX_SESSION=demo || exit 1
+  export DX_BOOKMARKS_FILE="$demo/bookmarks.toml" || exit 1
   cd projects/dx || exit 1
   dx bookmarks add demo || exit 1
   up || exit 1
@@ -138,9 +141,10 @@ default search roots. Run the **whole block**:
 )
 ```
 
-`pwd` should end in `projects/dx`. The subshell leaves the new directory,
-bookmark file and lock in the practice tree. It shares the shell's navigation
-history but does not change the parent shell's bookmark setting. See
+`pwd` should end in `projects/dx`. The subshell removes the demo bookmark
+but leaves `bookmarks.toml`, session history and any lock files under the
+new `dx-demo.*` directory. Your original bookmarks and back and forward
+history stay unchanged. See
 [Bookmarks](./navigation.md#bookmarks) for name precedence and completion.
 
 ## 6. Navigate history and ancestors
