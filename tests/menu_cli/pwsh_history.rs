@@ -43,6 +43,72 @@ check $b @($a) @()
     assert_eq!(String::from_utf8_lossy(&output.stdout).trim(), "completed");
 }
 
+#[cfg(unix)]
+#[test]
+fn unsafe_destinations_never_select_siblings_or_change_history() {
+    history_case(
+        r##"
+$env:PATH = "${root}:$env:PATH"
+$provider = Join-Path $root 'zoxide'
+[IO.File]::WriteAllText($provider, "#!/bin/sh`nprintf '%s\n' `"`$DX_TEST_PATH`"`n")
+chmod +x $provider
+foreach ($suffix in "`nx","`n","`rx") {
+    $bad = Join-Path $root "report$suffix"
+    $short = Join-Path $root 'report'
+    $joined = Join-Path $root 'report x'
+    $child = Join-Path $bad 'child'
+    foreach ($dir in $short,$joined,$child) { [void][IO.Directory]::CreateDirectory($dir) }
+    $env:DX_TEST_PATH = $bad
+    $state = Get-Content -LiteralPath $file -Raw | ConvertFrom-Json
+    $state.undo = @($short,$joined,$bad)
+    $state.redo = @($short,$joined,$bad)
+    [IO.File]::WriteAllText($file, (ConvertTo-Json $state))
+    $before = bytes
+    foreach ($action in { back },{ back 1 },{ forward },{ forward 1 },{ cdr },{ cdf }) {
+        & $action
+        if ($PWD.Path -cne $b -or (bytes) -cne $before) { throw "Changed state: $action -> $PWD" }
+    }
+    cd $bad -ErrorAction SilentlyContinue
+    if ($? -or $LASTEXITCODE -ne 3 -or $PWD.Path -cne $b -or (bytes) -cne $before) { throw 'unsafe cd' }
+    try { & $bad } catch [System.Management.Automation.CommandNotFoundException] {}
+    if ($PWD.Path -cne $b -or (bytes) -cne $before) { throw 'unsafe auto-cd' }
+    Microsoft.PowerShell.Management\Set-Location -LiteralPath $child
+    up
+    if ($PWD.Path -cne $child -or (bytes) -cne $before) { throw 'unsafe up' }
+    Microsoft.PowerShell.Management\Set-Location -LiteralPath $b
+    $bad | cd
+    if ($PWD.Path -cne $bad -or (bytes) -cne $before) { throw 'unsafe native visit' }
+    cd -LiteralPath $b
+    if ($PWD.Path -cne $b -or (bytes) -cne $before) { throw 'unsafe native origin' }
+}
+"##,
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn checked_jumps_preserve_unicode_and_trailing_spaces() {
+    history_case(
+        r##"
+$env:PATH = "${root}:$env:PATH"
+$provider = Join-Path $root 'zoxide'
+[IO.File]::WriteAllText($provider, "#!/bin/sh`nprintf '%s\n' `"`$DX_TEST_PATH`"`n")
+chmod +x $provider
+$env:DX_TEST_PATH = $dest = Join-Path $root 'test ü  '
+foreach ($dir in $dest,$dest.TrimEnd()) { [void][IO.Directory]::CreateDirectory($dir) }
+z
+check $dest @($a,$b) @()
+back
+check $b @($a) @($dest)
+forward 1
+check $dest @($a,$b) @()
+cd -LiteralPath $b
+cdr
+check $dest @($a,$b,$dest,$b) @()
+"##,
+    );
+}
+
 #[test]
 fn literal_history_and_native_wildcards() {
     history_case(

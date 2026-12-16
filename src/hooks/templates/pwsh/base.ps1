@@ -50,7 +50,7 @@ function __dx_push_path {
     param([string]$Path)
 
     if ($Path) {
-        __dx_stack_invoke -CommandArgs @('stack', 'push', $Path) *> $null
+        __dx_stack_invoke -CommandArgs @('stack', 'push', '--', $Path) *> $null
     }
 }
 
@@ -79,6 +79,8 @@ function __dx_stack_invoke {
     $startInfo.UseShellExecute = $false
     $startInfo.RedirectStandardOutput = $true
     $startInfo.RedirectStandardError = $true
+    $startInfo.StandardOutputEncoding = [Text.Encoding]::UTF8
+    [void]$startInfo.ArgumentList.Add('--hook-path')
     foreach ($argument in $CommandArgs) {
         [void]$startInfo.ArgumentList.Add($argument)
     }
@@ -92,24 +94,22 @@ function __dx_stack_invoke {
         return [PSCustomObject]@{ Output = @(); ExitCode = 1 }
     }
 
-    $output = @()
-    $trimmedOutput = $outputText.TrimEnd([char[]]"`r`n")
-    if ($trimmedOutput) {
-        $output = @($trimmedOutput -split "`r?`n")
+    $output = $null
+    if ($process.ExitCode -eq 0 -and $outputText.EndsWith("`n")) {
+        $output = $outputText.Substring(0, $outputText.Length - 1)
     }
 
     return [PSCustomObject]@{ Output = $output; ExitCode = $process.ExitCode }
 }
 
-function __dx_complete_first {
-    param([string[]]$Lines)
+function __dx_jump_target {
+    param([string]$Mode, [string]$Query)
 
-    foreach ($line in $Lines) {
-        if ($line) {
-            return $line
-        }
-    }
-    return $null
+    if (-not (Get-Command dx -ErrorAction SilentlyContinue)) { return }
+    $dxArgs = @('--hook-path', 'complete', $Mode)
+    if ($Query) { $dxArgs += @('--', $Query) }
+    $target = & dx @dxArgs 2>$null
+    if ($LASTEXITCODE -eq 0) { return $target }
 }
 
 function __dx_complete_mode {
@@ -153,9 +153,9 @@ function __dx_nav_wrapper {
 
     $target = $null
     if ($Selector) {
-        $target = (dx navigate $Mode $Selector)
+        $target = (dx --hook-path navigate $Mode -- $Selector)
     } else {
-        $target = (dx navigate $Mode)
+        $target = (dx --hook-path navigate $Mode)
     }
 
     if ($LASTEXITCODE -ne 0 -or -not $target) {
@@ -181,7 +181,7 @@ function __dx_stack_wrapper {
 
     $dest = $null
     if ($Selector) {
-        $navigateResult = __dx_stack_invoke -CommandArgs @('navigate', $Mode, $Selector)
+        $navigateResult = __dx_stack_invoke -CommandArgs @('navigate', $Mode, '--', $Selector)
         $target = $navigateResult.Output
         if ($navigateResult.ExitCode -ne 0 -or -not $target) {
             return
@@ -232,7 +232,10 @@ function __dx_record_visit {
     param($Origin, $Destination)
 
     if (-not (__dx_is_filesystem_location $Destination)) { return }
+    # Native binding can reach paths that dx cannot record. Check both before either push.
+    if ($Destination.Path -match '[\r\n]') { return }
     if (__dx_is_filesystem_location $Origin) {
+        if ($Origin.Path -match '[\r\n]') { return }
         if ($Destination.Path -ceq $Origin.Path -or ($IsWindows -and $Destination.Path -eq $Origin.Path)) { return }
         __dx_push_path $Origin.Path
     }
@@ -284,7 +287,8 @@ function Set-DxLocation {
         Changes location using dx to resolve abbreviated directory names.
     .DESCRIPTION
         From a file system location, cd tries dx resolve for a plain path. If dx
-        cannot resolve it, PowerShell tries the original path with Set-Location.
+        finds no match, PowerShell tries the original path with Set-Location.
+        If dx reports an unsafe path, the location stays unchanged.
         Wildcards, literal paths, provider paths such as Env: and pipeline input
         go directly to Set-Location.
         When you move between directories, dx records the move in this session.
@@ -341,6 +345,7 @@ function Set-DxLocation {
     begin {
         $startLocation = Get-Location
         $nativeParameters = @{} + $PSBoundParameters
+        $steppablePipeline = $null
 
         if (
             $PSCmdlet.ParameterSetName -eq 'Path' -and
@@ -351,11 +356,19 @@ function Set-DxLocation {
             (Get-Command dx -ErrorAction SilentlyContinue)
         ) {
             try {
-                $resolved = (dx resolve $Path 2>$null)
+                $resolved = (dx --hook-path resolve -- $Path 2>$null)
+                $resolveStatus = $LASTEXITCODE
             } catch {
                 $resolved = $null
+                $resolveStatus = if ($_.Exception.PSObject.Properties['ExitCode']) { $_.Exception.ExitCode } else { 1 }
             }
-            if ($LASTEXITCODE -eq 0 -and $resolved) {
+            if ($resolveStatus -eq 3) {
+                $PSCmdlet.WriteError([System.Management.Automation.ErrorRecord]::new(
+                    [ArgumentException]::new('dx cannot safely return this path.'),
+                    'UnsafeHookPath', 'InvalidArgument', $Path))
+                return
+            }
+            if ($resolveStatus -eq 0 -and $resolved) {
                 $nativeParameters.Remove('Path')
                 $nativeParameters['LiteralPath'] = $resolved
             }
@@ -371,10 +384,11 @@ function Set-DxLocation {
     }
 
     process {
-        $steppablePipeline.Process($_)
+        if ($steppablePipeline) { $steppablePipeline.Process($_) }
     }
 
     end {
+        if (-not $steppablePipeline) { return }
         $steppablePipeline.End()
 
         __dx_record_visit $startLocation (Get-Location)
@@ -519,7 +533,7 @@ function Set-RecentLocation {
     #>
     [CmdletBinding()]
     param([string]$Query)
-    $target = __dx_complete_first (__dx_complete_mode -Mode recents -Word $Query)
+    $target = __dx_jump_target recents $Query
     if ($target) {
         $null = __dx_visit $target $PSCmdlet
     }

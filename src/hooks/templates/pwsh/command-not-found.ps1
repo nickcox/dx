@@ -9,9 +9,12 @@ if ($ExecutionContext.InvokeCommand.PSObject.Properties.Name -contains 'CommandN
         if (-not (Get-Command dx -ErrorAction SilentlyContinue)) { return }
 
         $env:DX_RESOLVE_GUARD = '1'
-        $resolved = (dx resolve $cmd 2>$null)
-        $resolveStatus = $LASTEXITCODE
-        Remove-Item Env:DX_RESOLVE_GUARD -ErrorAction SilentlyContinue
+        try {
+            $resolved = (dx --hook-path resolve -- $cmd 2>$null)
+            $resolveStatus = $LASTEXITCODE
+        } finally {
+            Remove-Item Env:DX_RESOLVE_GUARD -ErrorAction SilentlyContinue
+        }
 
         if ($resolveStatus -ne 0 -or -not $resolved) { return }
 

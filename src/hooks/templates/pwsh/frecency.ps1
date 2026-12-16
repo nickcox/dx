@@ -31,7 +31,7 @@ function Set-FrecentLocation {
     #>
     [CmdletBinding()]
     param([string]$Query)
-    $target = __dx_complete_first (__dx_complete_mode -Mode frecents -Word $Query)
+    $target = __dx_jump_target frecents $Query
     if ($target) {
         $null = __dx_visit $target $PSCmdlet
     }
