@@ -21,14 +21,24 @@ __dx_stack_run() {
   )
 }
 
-__dx_cd_native() {
-  builtin cd "$@"
+# A missing dx destination must not be corrected to a different directory.
+__dx_cd_exact() {
+  local __dx_status=0 __dx_spell=0
+  if shopt -q cdspell; then
+    __dx_spell=1
+    shopt -u cdspell
+  fi
+  builtin cd "$@" || __dx_status=$?
+  if (( __dx_spell )); then
+    shopt -s cdspell
+  fi
+  return "$__dx_status"
 }
 
 __dx_visit() {
   local __dx_origin="$PWD"
   [[ -n "$1" ]] || return 1
-  __dx_cd_native "$1" || return $?
+  __dx_cd_exact "$1" || return $?
   __dx_record_visit "$__dx_origin" "$1"
 }
 
@@ -61,10 +71,10 @@ __dx_stack_wrapper() {
   fi
 
   [[ -n "$__dx_dest" ]] || return 1
-  __dx_cd_native "$__dx_dest" || return $?
+  __dx_cd_exact "$__dx_dest" || return $?
   __dx_stack_run stack "$__dx_op" --target "$__dx_dest" >/dev/null || {
     local __dx_status=$?
-    __dx_cd_native "$__dx_origin" >/dev/null 2>&1 || true
+    __dx_cd_exact "$__dx_origin" >/dev/null 2>&1 || true
     return "$__dx_status"
   }
   return 0
@@ -107,11 +117,13 @@ cd() {
   fi
   if [[ $__dx_status -eq 0 && -n "$__dx_resolved" ]]; then
     # Native lookup also checks logical paths, CDPATH and cdable_vars.
-    if ! __dx_cd_native "$@" 2>/dev/null; then
-      __dx_cd_native "${__dx_flags[@]}" "$__dx_resolved" || return $?
+    if ! builtin cd "$@" 2>/dev/null; then
+      # Bash 3.2 treats an empty array as unset under nounset.
+      __dx_flags+=("$__dx_resolved")
+      __dx_cd_exact "${__dx_flags[@]}" || return $?
     fi
   else
-    __dx_cd_native "$@" || return $?
+    builtin cd "$@" || return $?
   fi
   if [[ "$PWD" != "$__dx_origin" ]]; then
     __dx_record_visit "$__dx_origin" "$__dx_resolved"

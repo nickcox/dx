@@ -116,7 +116,7 @@ All four shells request [one checked path](../../tech-docs/navigation-contracts.
 
 ## Selectors and traversal
 
-`up 2` uses `dx navigate up 2`. For a history selector, resolve it with `dx navigate back` or `forward`, then preview the corresponding `dx stack` step with `--target`. Without a selector, preview the next step. Only apply the step after changing directory. An unresolved selector leaves the shell in place. If saving the step fails after the change, all four wrappers try to return to the starting directory.
+`up 2` uses `dx navigate up 2`. For a history selector, resolve it with `dx navigate back` or `forward`, then preview the corresponding `dx stack` step with `--target`. Without a selector, preview the next step. Only apply the step after changing directory. An unresolved selector leaves the shell in place. History lookups must not trigger Fish `PWD` watchers or Zsh `chpwd` hooks. If saving the step fails after the change, all four wrappers try to return to the starting directory and report the apply failure.
 
 ## Bare cd
 
@@ -127,6 +127,8 @@ Native `cd` or `Set-Location` handles home navigation. After a successful change
 `cd -` uses native previous-location behaviour, not `dx stack back`. Successful navigation records the destination. PowerShell also leaves `+` to native history.
 
 ## Path arguments
+
+Bash leaves `cdspell` unchanged for the original native `cd` arguments. It temporarily disables spelling correction when entering a dx destination or returning to the origin after a failed history step. A missing directory must not be replaced with a similarly named one.
 
 In Bash, Zsh and Fish, an exact native `cd` match takes precedence over a dx abbreviation. This includes `CDPATH` and, when enabled, Bash’s `cdable_vars` and Zsh’s `CDABLE_VARS`. For a shortened path starting with `../`, resolve the abbreviation from the logical parent by default. For example, if `logical/link` points to `target/sub`, `cd ../proj` searches under `logical`, while `cd -P ../proj` searches under `target` in Bash and Zsh.
 

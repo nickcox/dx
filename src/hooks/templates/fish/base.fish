@@ -25,13 +25,8 @@ function __dx_stack_run
     return 127
   end
 
-  set -l __dx_origin "$PWD"
-  builtin cd "$HOME" >/dev/null 2>/dev/null; or builtin cd /tmp >/dev/null 2>/dev/null
-  or return 1
+  # A temporary cd fires PWD watchers and may leave an inaccessible origin.
   dx --hook-path $argv
-  set -l __dx_status $status
-  builtin cd "$__dx_origin" >/dev/null 2>/dev/null
-  return $__dx_status
 end
 
 function __dx_cd_native

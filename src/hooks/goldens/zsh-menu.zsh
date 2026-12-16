@@ -16,7 +16,8 @@ __dx_stack_run() {
   (( $+commands[dx] )) || return 127
 
   (
-    builtin cd "${HOME:-/tmp}" >/dev/null 2>&1 || builtin cd /tmp >/dev/null 2>&1 || return 1
+    # Leave a restricted cwd without running chpwd for the temporary change.
+    builtin cd -q "${HOME:-/tmp}" >/dev/null 2>&1 || builtin cd -q /tmp >/dev/null 2>&1 || return 1
     dx --hook-path "$@"
   )
 }

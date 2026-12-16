@@ -14,7 +14,7 @@ fn generated_hooks_use_one_checked_destination() {
         if !common::optional_tool_available(shell) {
             continue;
         }
-        let tmp = tempfile::tempdir_in(env!("CARGO_MANIFEST_DIR")).unwrap();
+        let tmp = common::temp_dir("hook-navigation");
         let root = common::canonical(tmp.path());
         let hook = common::dx()
             .env("DX_FRECENCY", "1")
@@ -26,7 +26,6 @@ fn generated_hooks_use_one_checked_destination() {
         let provider = root.join("zoxide");
         fs::write(&provider, "#!/bin/sh\ncat \"$ROOT/result\"\n").unwrap();
         fs::set_permissions(provider, fs::Permissions::from_mode(0o755)).unwrap();
-        fs::create_dir(root.join("dx-sessions")).unwrap();
         let file = root.join("dx-sessions/test.json");
         let safe = root.join("match λ  ");
         let sibling = root.join("match");
@@ -96,8 +95,16 @@ fn generated_hooks_use_one_checked_destination() {
             let bad = root.join(name);
             let child = bad.join("child");
             fs::create_dir_all(&child).unwrap();
-            let state = serde_json::json!({"cwd":root.join("stale"),"undo":[sibling,bad],"redo":[sibling,bad]});
-            fs::write(&file, state.to_string()).unwrap();
+            let history = vec![sibling.clone(), bad.clone()];
+            common::write_session(
+                &root,
+                "test",
+                &dx::stacks::SessionStack {
+                    cwd: Some(root.join("stale")),
+                    undo: history.clone(),
+                    redo: history,
+                },
+            );
             fs::write(root.join("result"), format!("{}\n", bad.display())).unwrap();
             for action in ["cdr mat", "cdf", "back", "back 1", "forward", "forward 1"] {
                 run(&root, action, 3, &root, false);
@@ -129,8 +136,15 @@ fn generated_hooks_use_one_checked_destination() {
         run(&root, "cdf", 1, &root, false);
         fs::write(root.join("result"), format!("{}\n", safe.display())).unwrap();
         for action in ["cdr match", "cdf --help", "back 1", "forward"] {
-            let state = serde_json::json!({"cwd":root,"undo":[safe],"redo":[safe]});
-            fs::write(&file, state.to_string()).unwrap();
+            common::write_session(
+                &root,
+                "test",
+                &dx::stacks::SessionStack {
+                    cwd: Some(root.clone()),
+                    undo: vec![safe.clone()],
+                    redo: vec![safe.clone()],
+                },
+            );
             run(&root, action, 0, &safe, true);
         }
         let child = safe.join("child");
