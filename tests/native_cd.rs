@@ -23,6 +23,8 @@ fn compare(shell: &str, options: &[&str]) {
         "logical/real/projects",
         "logical/collision-in-logical",
         "target/coll",
+        "logical/twinname",
+        "target/twinname",
         "logical/+1foo",
         "logical/unsafe\nname",
         "lookup/unsafe",
@@ -121,6 +123,21 @@ exec "$REAL_DX" "$@"
     cases.push(("logical", "unsafe", ".", "", cdpath));
     if shell == "zsh" {
         cases.push(("logical", "+1", "+1", "", "setopt autopushd"));
+        for option in [
+            "",
+            "setopt chasedots",
+            "setopt chaselinks",
+            "setopt chaselinks chasedots",
+        ] {
+            for (short, full) in [
+                ("../twin", "../twinname"),
+                ("-L ../twin", "-L ../twinname"),
+                ("-P -L ../twin", "-P -L ../twinname"),
+                ("-L -P ../twin", "-L -P ../twinname"),
+            ] {
+                cases.push(("logical/link", short, full, "", option));
+            }
+        }
     }
     if shell == "fish" {
         // Simulate an upgrade from a hook that recorded visits around builtin cd.
@@ -194,6 +211,51 @@ exec "$REAL_DX" "$@"
         }
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+#[test]
+fn zsh_cd_runs_chpwd_once_with_stderr_visible() {
+    if !common::optional_tool_available("zsh") {
+        return;
+    }
+    let fixture = tempfile::tempdir_in(env!("CARGO_MANIFEST_DIR")).unwrap();
+    let root = common::canonical(fixture.path());
+    fs::create_dir(root.join("projects")).unwrap();
+    fs::create_dir_all(root.join("lookup/proj")).unwrap();
+    let hook = common::dx().args(["init", "zsh"]).output().unwrap();
+    assert!(hook.status.success());
+    fs::write(root.join("hook"), hook.stdout).unwrap();
+    for cmd in ["cd projects", "cd proj", "CDPATH=$PWD/lookup; cd proj"] {
+        let out = common::command("zsh")
+            .args(["-f", "-c"])
+            .arg(format!(
+                r#"
+                compdef() {{ :; }}
+                source ./hook || exit 1
+                calls=$PWD/calls
+                : > "$calls"
+                chpwd() {{ print hook-message >&2; print called >> "$calls"; }}
+                {cmd}
+            "#
+            ))
+            .current_dir(&root)
+            .env("ZDOTDIR", &root)
+            .env_remove("CDPATH")
+            .env_remove("PWD")
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{cmd}: {out:?}");
+        assert_eq!(
+            String::from_utf8(out.stderr).unwrap(),
+            "hook-message\n",
+            "{cmd}"
+        );
+        assert_eq!(
+            fs::read_to_string(root.join("calls")).unwrap(),
+            "called\n",
+            "{cmd}"
+        );
+    }
 }
 
 #[test]

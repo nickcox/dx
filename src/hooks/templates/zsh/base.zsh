@@ -99,12 +99,11 @@ __dx_jump_mode() {
 
 cd() {
   local __dx_origin="$PWD" __dx_path_arg="" __dx_resolved="" __dx_arg
-  local __dx_mode=logical __dx_status=0
-  [[ -o chaselinks ]] && __dx_mode=physical
+  local __dx_mode=logical __dx_status=0 __dx_explicit_logical=0
   local -a __dx_flags=()
   for __dx_arg in "$@"; do
     case "$__dx_arg" in
-      -L) __dx_mode=logical; __dx_flags+=(-L) ;;
+      -L) __dx_explicit_logical=1; __dx_flags+=(-L) ;;
       -P) __dx_mode=physical; __dx_flags+=(-P) ;;
       --) __dx_flags+=(--); break ;;
       *) break ;;
@@ -116,17 +115,18 @@ cd() {
     __dx_path_arg="${argv[-1]}"
   fi
   if [[ -n "$__dx_path_arg" && "$__dx_path_arg" != -* && "$__dx_path_arg" != +<-> ]] && (( $+commands[dx] )); then
+    # -L overrides CHASE_LINKS, but not -P or CHASE_DOTS on parent paths.
+    if [[ ( -o chaselinks && $__dx_explicit_logical == 0 ) || ( -o chasedots && "/$__dx_path_arg/" == */../* ) ]]; then
+      __dx_mode=physical
+    fi
     __dx_resolved="$(DX_CD_MODE="$__dx_mode" dx --hook-path resolve -- "$__dx_path_arg" 2>/dev/null)" || __dx_status=$?
     [[ $__dx_status -eq 3 ]] && return 3
   fi
-  if [[ $__dx_status -eq 0 && -n "$__dx_resolved" ]]; then
-    # Native lookup also checks logical paths, CDPATH and CDABLE_VARS.
-    if ! builtin cd "$@" 2>/dev/null; then
-      builtin cd "${__dx_flags[@]}" "$__dx_resolved" || return $?
-    fi
-  else
-    builtin cd "$@" || return $?
+  # Probe native lookup without running chpwd. Only the real change emits diagnostics.
+  if [[ $__dx_status -eq 0 && -n "$__dx_resolved" ]] && ! (builtin cd -q "$@" >/dev/null 2>&1); then
+    set -- "${__dx_flags[@]}" "$__dx_resolved"
   fi
+  builtin cd "$@" || return $?
   if [[ "$PWD" != "$__dx_origin" ]]; then
     __dx_push_pwd "$__dx_origin"
     __dx_push_pwd
