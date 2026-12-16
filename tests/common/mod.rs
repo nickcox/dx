@@ -6,7 +6,13 @@ use std::process::Command;
 pub use tempfile::TempDir;
 
 pub fn temp_dir(label: &str) -> TempDir {
-    tempfile::Builder::new()
+    let mut builder = tempfile::Builder::new();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        builder.permissions(std::fs::Permissions::from_mode(0o700));
+    }
+    builder
         .prefix(&format!("dx-it-{label}-"))
         .tempdir()
         .expect("create temporary directory")
@@ -68,16 +74,37 @@ pub fn dx_bin() -> PathBuf {
     PathBuf::from(env!("CARGO_BIN_EXE_dx"))
 }
 
+pub fn create_private_dir(path: &Path) {
+    let mut builder = std::fs::DirBuilder::new();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::DirBuilderExt;
+        builder.mode(0o700);
+    }
+    builder
+        .recursive(true)
+        .create(path)
+        .expect("create private directory");
+}
+
 /// Writes a session file the way `dx stack` would, for tests that need a stack
 /// in place before invoking the binary.
 pub fn write_session(runtime: &Path, session: &str, state: &dx::stacks::SessionStack) {
     let dir = runtime.join("dx-sessions");
-    std::fs::create_dir_all(&dir).expect("create session dir");
-    std::fs::write(
-        dir.join(format!("{session}.json")),
-        serde_json::to_vec(state).expect("serialize session"),
-    )
-    .expect("write session");
+    create_private_dir(&dir);
+    let mut options = std::fs::File::options();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    let file = options
+        .write(true)
+        .create(true)
+        .truncate(true)
+        .open(dir.join(format!("{session}.json")))
+        .expect("open session");
+    serde_json::to_writer(file, state).expect("write session");
 }
 
 pub fn optional_tool_available(command: &str) -> bool {

@@ -10,6 +10,22 @@ use std::{
     time::Duration,
 };
 
+#[cfg(unix)]
+#[test]
+fn seeded_session_is_private() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let root = common::temp_dir("session-modes");
+    let runtime = root.path().join("runtime");
+    common::write_session(&runtime, "a", &SessionStack::default());
+    let sessions = runtime.join("dx-sessions");
+    let mode = |path: &Path| fs::metadata(path).unwrap().permissions().mode() & 0o777;
+    for dir in [root.path(), &runtime, &sessions] {
+        assert_eq!(mode(dir), 0o700, "{}", dir.display());
+    }
+    assert_eq!(mode(&sessions.join("a.json")), 0o600);
+}
+
 fn stack(root: &Path, id: &str) -> std::process::Command {
     let mut cmd = common::dx();
     cmd.env("XDG_RUNTIME_DIR", root)

@@ -67,7 +67,6 @@ fn navigate_up_path_selector_uses_best_match() {
 fn navigate_back_and_forward_use_stack_entries() {
     let temp = common::temp_dir("navigate-back-forward");
     let runtime = temp.path().join("runtime");
-    fs::create_dir_all(&runtime).expect("create runtime");
     let now = temp.path().join("now");
     let a = temp.path().join("a");
     let b = temp.path().join("b");
@@ -107,7 +106,6 @@ fn navigate_back_and_forward_use_stack_entries() {
 fn navigate_fails_for_out_of_range_and_no_match() {
     let temp = common::temp_dir("navigate-errors");
     let runtime = temp.path().join("runtime");
-    fs::create_dir_all(&runtime).expect("create runtime");
     let now = temp.path().join("now");
     let a = temp.path().join("a");
     fs::create_dir_all(&now).expect("create current path");

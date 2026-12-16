@@ -14,7 +14,7 @@ fn read_session(path: &Path) -> SessionStack {
 fn full_push_undo_redo_push_cycle_updates_session_file() {
     let temp = common::temp_dir("stacks-cycle");
     let runtime = temp.path().join("runtime");
-    fs::create_dir_all(&runtime).expect("create runtime");
+    common::create_private_dir(&runtime);
 
     let a = temp.path().join("a");
     let b = temp.path().join("b");
@@ -124,7 +124,7 @@ fn stack_preview_reports_destination_without_mutating_history() {
     let b = temp.path().join("b");
     fs::create_dir_all(&a).expect("create a");
     fs::create_dir_all(&b).expect("create b");
-    fs::create_dir_all(&runtime).expect("create runtime");
+    common::create_private_dir(&runtime);
 
     for path in [&a, &b] {
         let output = common::dx()
@@ -244,7 +244,7 @@ fn matching_and_blank_stack_session_ids_select_the_non_blank_id_or_environment()
     ] {
         let temp = common::temp_dir("stack-session-pair");
         let runtime = temp.path().join("runtime");
-        fs::create_dir(&runtime).unwrap();
+        common::create_private_dir(&runtime);
         let path = common::canonical(temp.path());
         let output = common::dx()
             .args(["stack", "--session", parent, "push", "--session", child])
@@ -272,7 +272,7 @@ fn matching_and_blank_stack_session_ids_select_the_non_blank_id_or_environment()
 fn conflicting_stack_sessions_fail_before_writing() {
     let temp = common::temp_dir("stack-session-conflict");
     let runtime = temp.path().join("runtime");
-    fs::create_dir(&runtime).unwrap();
+    common::create_private_dir(&runtime);
     for (action, preview) in [
         ("push", false),
         ("back", false),
@@ -306,7 +306,7 @@ fn conflicting_stack_sessions_fail_before_writing() {
 fn missing_session_id_returns_error() {
     let temp = common::temp_dir("stacks-missing-session");
     let runtime = temp.path().join("runtime");
-    fs::create_dir_all(&runtime).expect("create runtime");
+    common::create_private_dir(&runtime);
 
     let target = temp.path().join("target");
     fs::create_dir_all(&target).expect("create target");
@@ -329,7 +329,7 @@ fn missing_session_id_returns_error() {
 fn dx_session_env_is_used_and_cli_flag_overrides() {
     let temp = common::temp_dir("stacks-session-source");
     let runtime = temp.path().join("runtime");
-    fs::create_dir_all(&runtime).expect("create runtime");
+    common::create_private_dir(&runtime);
 
     let env_dir = temp.path().join("env-dir");
     let cli_dir = temp.path().join("cli-dir");
@@ -714,7 +714,7 @@ fn missing_profile_does_not_use_temp_or_cwd() {
 fn undo_with_target_jumps_multiple_entries() {
     let temp = common::temp_dir("stacks-undo-target");
     let runtime = temp.path().join("runtime");
-    fs::create_dir_all(&runtime).expect("create runtime");
+    common::create_private_dir(&runtime);
 
     let a = temp.path().join("a");
     let b = temp.path().join("b");
@@ -776,7 +776,7 @@ fn undo_with_target_jumps_multiple_entries() {
 fn redo_with_target_jumps_multiple_entries() {
     let temp = common::temp_dir("stacks-redo-target");
     let runtime = temp.path().join("runtime");
-    fs::create_dir_all(&runtime).expect("create runtime");
+    common::create_private_dir(&runtime);
 
     let a = temp.path().join("a");
     let b = temp.path().join("b");
@@ -856,7 +856,7 @@ fn redo_with_target_jumps_multiple_entries() {
 fn undo_with_unreachable_target_fails() {
     let temp = common::temp_dir("stacks-undo-unreachable");
     let runtime = temp.path().join("runtime");
-    fs::create_dir_all(&runtime).expect("create runtime");
+    common::create_private_dir(&runtime);
 
     let a = temp.path().join("a");
     let b = temp.path().join("b");
@@ -906,7 +906,6 @@ fn undo_with_unreachable_target_fails() {
 fn stack_list_plain_supports_directions_and_ordering() {
     let temp = common::temp_dir("stacks-list-plain");
     let runtime = temp.path().join("runtime");
-    fs::create_dir_all(&runtime).expect("create runtime");
 
     let cwd = temp.path().join("x");
     let a = temp.path().join("a");
@@ -918,14 +917,7 @@ fn stack_list_plain_supports_directions_and_ordering() {
         undo: vec![a.clone(), b.clone()],
         redo: vec![c.clone(), d.clone()],
     };
-    let sessions_dir = runtime.join("dx-sessions");
-    fs::create_dir_all(&sessions_dir).expect("create sessions dir");
-    let session_file = sessions_dir.join("list1.json");
-    fs::write(
-        &session_file,
-        serde_json::to_string(&state).expect("serialize session"),
-    )
-    .expect("write session file");
+    common::write_session(&runtime, "list1", &state);
 
     let both = common::dx()
         .args([
@@ -998,7 +990,6 @@ fn stack_list_plain_supports_directions_and_ordering() {
 fn stack_list_json_and_read_only_contract() {
     let temp = common::temp_dir("stacks-list-json");
     let runtime = temp.path().join("runtime");
-    fs::create_dir_all(&runtime).expect("create runtime");
 
     let cwd = temp.path().join("x");
     let a = temp.path().join("a");
@@ -1008,14 +999,8 @@ fn stack_list_json_and_read_only_contract() {
         undo: vec![a.clone(), b.clone()],
         redo: Vec::new(),
     };
-    let sessions_dir = runtime.join("dx-sessions");
-    fs::create_dir_all(&sessions_dir).expect("create sessions dir");
-    let session_file = sessions_dir.join("list2.json");
-    fs::write(
-        &session_file,
-        serde_json::to_string(&state).expect("serialize session"),
-    )
-    .expect("write session file");
+    common::write_session(&runtime, "list2", &state);
+    let session_file = runtime.join("dx-sessions/list2.json");
 
     let before = fs::read(&session_file).expect("read before bytes");
 
@@ -1068,7 +1053,6 @@ fn stack_list_json_and_read_only_contract() {
 fn stack_clear_scope_idempotent_and_preserves_cwd() {
     let temp = common::temp_dir("stacks-clear");
     let runtime = temp.path().join("runtime");
-    fs::create_dir_all(&runtime).expect("create runtime");
 
     let cwd = temp.path().join("x");
     let a = temp.path().join("a");
@@ -1079,14 +1063,8 @@ fn stack_clear_scope_idempotent_and_preserves_cwd() {
         undo: vec![a, b],
         redo: vec![c.clone()],
     };
-    let sessions_dir = runtime.join("dx-sessions");
-    fs::create_dir_all(&sessions_dir).expect("create sessions dir");
-    let session_file = sessions_dir.join("clear1.json");
-    fs::write(
-        &session_file,
-        serde_json::to_string(&state).expect("serialize session"),
-    )
-    .expect("write session file");
+    common::write_session(&runtime, "clear1", &state);
+    let session_file = runtime.join("dx-sessions/clear1.json");
 
     let clear_undo = common::dx()
         .args([

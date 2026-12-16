@@ -675,7 +675,7 @@ fn pwsh_set_dx_location_preserves_native_binding_and_filesystem_stack_tracking()
         missing = quote(&missing),
     );
     let runtime = temp.path().join("runtime");
-    fs::create_dir(&runtime).expect("create runtime directory");
+    common::create_private_dir(&runtime);
 
     let output = common::command("pwsh")
         .args(["-NoProfile", "-NonInteractive", "-Command", &script])

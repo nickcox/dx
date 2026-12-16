@@ -18,7 +18,7 @@ fn zsh_stack_navigation_works_when_current_directory_blocks_process_spawn() {
     let runtime = temp.path().join("runtime");
     fs::create_dir_all(&start).expect("create start directory");
     fs::create_dir_all(&blocked).expect("create blocked directory");
-    fs::create_dir_all(&runtime).expect("create runtime directory");
+    common::create_private_dir(&runtime);
 
     let quote = |path: &std::path::Path| path.display().to_string().replace('\'', "'\\''");
     let script = format!(

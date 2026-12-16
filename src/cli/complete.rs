@@ -195,7 +195,6 @@ mod tests {
     use crate::complete::SelectorError;
     use crate::stacks::{SessionStack, storage};
     use crate::test_support::{ScopedProcess, temp_dir};
-    use std::fs;
 
     use super::{CliError, NavigateMode, run_navigate};
 
@@ -203,9 +202,7 @@ mod tests {
     fn navigate_back_out_of_range_fails() {
         let mut process = ScopedProcess::new();
         let temp = temp_dir("navigate-out-of-range");
-        let runtime = temp.path().join("runtime");
-        fs::create_dir_all(&runtime).expect("create runtime");
-        process.set("XDG_RUNTIME_DIR", runtime.as_os_str());
+        process.set("XDG_RUNTIME_DIR", temp.path());
 
         let dir = storage::ensure_session_dir().expect("session dir");
         let stack = SessionStack {

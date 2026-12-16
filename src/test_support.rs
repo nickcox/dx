@@ -21,7 +21,13 @@ pub fn env_lock() -> MutexGuard<'static, ()> {
 }
 
 pub fn temp_dir(label: &str) -> TempDir {
-    tempfile::Builder::new()
+    let mut builder = tempfile::Builder::new();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        builder.permissions(std::fs::Permissions::from_mode(0o700));
+    }
+    builder
         .prefix(&format!("dx-{label}-"))
         .tempdir()
         .expect("create temporary directory")
