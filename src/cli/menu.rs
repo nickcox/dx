@@ -161,14 +161,16 @@ fn format_home_relative_path(
 /// `LS_COLORS` is the shell's variable, not a dx setting, so only the opt-in
 /// flag lives in config; an empty or absent `LS_COLORS` still yields no styling.
 fn menu_ls_colors(enabled: bool) -> Option<crate::menu::ls_colors::LsColorsConfig> {
-    if !enabled {
-        return None;
-    }
-    let raw = std::env::var("LS_COLORS").ok()?;
-    if raw.trim().is_empty() {
-        return None;
-    }
-    Some(crate::menu::ls_colors::parse_ls_colors(&raw))
+    let raw = enabled.then(|| std::env::var("LS_COLORS").ok()).flatten();
+    menu_ls_colors_from(enabled, raw.as_deref())
+}
+
+fn menu_ls_colors_from(
+    enabled: bool,
+    raw: Option<&str>,
+) -> Option<crate::menu::ls_colors::LsColorsConfig> {
+    raw.filter(|value| enabled && !value.trim().is_empty())
+        .map(crate::menu::ls_colors::parse_ls_colors)
 }
 
 fn menu_result_to_action_with_shell(
@@ -430,7 +432,7 @@ pub fn run_menu(settings: &MenuSettings, resolver: &Resolver, cmd: MenuCommand) 
 mod tests {
     use crate::complete::StackDirection;
     use crate::menu::action::{TerminalGeometry, TerminalState};
-    use crate::test_support::{ScopedProcess, temp_dir};
+    use crate::test_support::temp_dir;
 
     use super::*;
 
@@ -496,17 +498,17 @@ mod tests {
 
     #[test]
     fn ls_colors_needs_both_the_flag_and_a_populated_ls_colors() {
-        let mut process = ScopedProcess::new();
-
-        process.set("LS_COLORS", "di=01;34");
-        assert!(menu_ls_colors(true).is_some(), "flag on, LS_COLORS set");
-        assert!(menu_ls_colors(false).is_none(), "flag off");
-
-        process.set("LS_COLORS", "   ");
-        assert!(menu_ls_colors(true).is_none(), "LS_COLORS blank");
-
-        process.remove("LS_COLORS");
-        assert!(menu_ls_colors(true).is_none(), "LS_COLORS unset");
+        let colors = Some("di=01;34");
+        assert!(
+            menu_ls_colors_from(true, colors).is_some(),
+            "flag on, LS_COLORS set"
+        );
+        assert!(menu_ls_colors_from(false, colors).is_none(), "flag off");
+        assert!(
+            menu_ls_colors_from(true, Some("   ")).is_none(),
+            "LS_COLORS blank"
+        );
+        assert!(menu_ls_colors_from(true, None).is_none(), "LS_COLORS unset");
     }
 
     #[cfg(unix)]
@@ -712,7 +714,8 @@ mod tests {
             replace_end: 4,
             needs_space_prefix: false,
         };
-        let non_utf_path = PathBuf::from(std::ffi::OsString::from_vec(vec![b'/', 0xff]));
+        let temp = temp_dir("menu-non-utf");
+        let non_utf_path = temp.path().join(std::ffi::OsString::from_vec(vec![0xff]));
         let action = menu_result_to_action_with_shell(
             Some(MenuResult::Selected {
                 value: non_utf_path,
@@ -723,7 +726,7 @@ mod tests {
             }),
             &parsed,
             parsed.mode,
-            Path::new("/tmp"),
+            temp.path(),
             QueryStyle::Absolute,
             Shell::Bash,
         );
@@ -733,6 +736,7 @@ mod tests {
 
     #[test]
     fn selected_path_with_control_character_returns_noop() {
+        let temp = temp_dir("menu-control");
         let parsed = menu::ParsedBuffer {
             mode: MenuMode::Path,
             query: Some("x".to_string()),
@@ -742,7 +746,7 @@ mod tests {
         };
         let action = menu_result_to_action_with_shell(
             Some(MenuResult::Selected {
-                value: PathBuf::from("/tmp/line\nbreak"),
+                value: temp.path().join("line\nbreak"),
                 filter_query: "x".to_string(),
                 changed_query: false,
                 terminal: TerminalState::Clean,
@@ -750,7 +754,7 @@ mod tests {
             }),
             &parsed,
             parsed.mode,
-            Path::new("/tmp"),
+            temp.path(),
             QueryStyle::Absolute,
             Shell::Bash,
         );

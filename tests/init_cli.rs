@@ -1,6 +1,50 @@
 mod common;
 
 #[test]
+fn frecency_wrappers_follow_path_and_override() {
+    let temp = common::temp_dir("frecency");
+    let check = |setting: Option<&str>, expected: bool| {
+        let mut child = common::dx();
+        child
+            .current_dir(temp.path())
+            .env("PATH", ".")
+            .env_remove("DX_FRECENCY");
+        if let Some(value) = setting {
+            child.env("DX_FRECENCY", value);
+        }
+        let output = child.args(["init", "bash"]).output().unwrap();
+        assert!(output.status.success(), "{output:?}");
+        let script = String::from_utf8(output.stdout).unwrap();
+        for wrapper in ["cdf() {", "z() {"] {
+            assert_eq!(
+                script.lines().any(|line| line == wrapper),
+                expected,
+                "{wrapper} with {setting:?}"
+            );
+        }
+    };
+    check(None, false);
+    check(Some("1"), true);
+    check(Some("banana"), false);
+    let binary = temp.path().join(if cfg!(windows) {
+        "zoxide.exe"
+    } else {
+        "zoxide"
+    });
+    std::fs::write(&binary, b"fixture").unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&binary, std::fs::Permissions::from_mode(0o644)).unwrap();
+        check(None, false);
+        std::fs::set_permissions(&binary, std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    check(None, true);
+    check(Some("0"), false);
+    check(Some("banana"), true);
+}
+
+#[test]
 fn init_bash_prints_non_empty_output() {
     let output = common::dx()
         .args(["init", "bash"])
