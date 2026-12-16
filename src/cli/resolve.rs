@@ -66,15 +66,11 @@ fn emit_success(path: &Path, mode: ResolveMode) -> CommandResult {
 
 /// Renders a failed resolution.
 ///
-/// The machine-readable modes put the outcome on stdout and suppress the stderr
-/// diagnostic, but the exit code is still non-zero: `dx resolve` exits 0 if and
-/// only if the query resolved to exactly one directory. That leaves two ways to
-/// tell ambiguity from a hard failure without parsing, and both are contract:
-/// ambiguity writes stdout and leaves stderr empty, while a hard failure writes
-/// stderr and leaves stdout empty.
-///
-/// Only ambiguity and not-found have a JSON vocabulary. Every other resolver
-/// error falls through to a stderr diagnostic even under `--json`.
+/// `--list` and `--json` report ambiguity on stdout. Only `--json` also
+/// reports an exhausted search there. Other failures go to stderr.
+/// Return the silent resolution error only after writing and flushing the
+/// report. If either fails, propagate the output error even if some bytes
+/// were already written. Both outcomes exit 1.
 fn emit_error(error: ResolveError, mode: ResolveMode) -> CommandResult {
     match (mode, error) {
         (ResolveMode::Json, ResolveError::Ambiguous { candidates, .. }) => {

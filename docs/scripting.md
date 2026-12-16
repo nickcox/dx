@@ -12,7 +12,7 @@ storage and shell integration. For everyday interactive use, start with the
 
 | Code | Meaning |
 |---|---|
-| `0` | The command produced its result. For `dx resolve`, that means **exactly one** directory resolved. |
+| `0` | The command succeeded. For `dx resolve`, that means **exactly one** directory resolved. |
 | `1` | The command failed. Expect a diagnostic on stderr unless the failure is reported on stdout in a machine-readable mode or the output pipe closed. |
 | `2` | Usage error — unknown subcommand, missing argument, bad flag value. Emitted by the argument parser before `dx` runs. |
 
@@ -20,16 +20,23 @@ storage and shell integration. For everyday interactive use, start with the
 whether the command succeeded. An ambiguous query has not resolved to one
 directory, so it exits non-zero in every mode.
 
-If `dx` cannot write or flush its result to stdout, it exits `1`. A broken pipe
-is silent. For other output errors, `dx` tries to write one diagnostic to
-stderr. Output may be incomplete. A stack or bookmark change may already be
-saved. `dx` does not retry or undo it. Check the saved state before retrying:
+If Rust reports an error when `dx` writes or flushes a command result to
+stdout, `dx` exits `1`. A broken pipe is silent. For other write or flush
+errors, `dx` tries to write one diagnostic to stderr. Partial output on stdout
+can accompany an error. This rule does not cover Clap's help, version or
+parser output, or writes to invalid descriptors or handles that Rust treats
+as successful.
+
+A stack or bookmark change may already be saved. `dx` does not retry or
+undo it. Check the saved state before retrying:
 running `dx stack back` again could move back a second time.
 
 When output succeeds, `dx resolve` reports ambiguity on stderr in plain mode
-and on stdout with `--list` or `--json`. A missing directory is reported on
-stderr in plain mode and with `--list`, but on stdout with `--json`. Other
-resolution errors go to stderr in every mode.
+and on stdout with `--list` or `--json`. If the search finds no match,
+`--json` reports `not_found` on stdout. Plain mode and `--list` report the
+miss on stderr. A missing explicit path with no name left to abbreviate is a
+separate error. It and all other resolution errors go to stderr even with
+`--json`.
 
 ## Output Streams
 
