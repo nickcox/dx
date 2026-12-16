@@ -4,7 +4,7 @@ fi
 
 __dx_push_pwd() {
   command -v dx >/dev/null 2>&1 || return 0
-  dx stack push "$PWD" >/dev/null 2>&1 || true
+  dx stack push "${1:-$PWD}" >/dev/null 2>&1 || true
 }
 
 __dx_stack_run() {
@@ -102,68 +102,34 @@ __dx_jump_mode() {
 }
 
 cd() {
-  local __dx_status=0
-
-  if [[ $# -eq 0 ]]; then
-    __dx_push_pwd
-    __dx_cd_native
-    __dx_status=$?
-    if [[ $__dx_status -eq 0 ]]; then
-      __dx_push_pwd
-    fi
-    return $__dx_status
-  fi
-
-  if [[ "$1" == "-" && $# -eq 1 ]]; then
-    __dx_push_pwd
-    __dx_cd_native -
-    __dx_status=$?
-    if [[ $__dx_status -eq 0 ]]; then
-      __dx_push_pwd
-    fi
-    return $__dx_status
-  fi
-
-  local __dx_flags=()
-  local __dx_path_arg=""
-  local __dx_seen_path=0
-  local __dx_arg
-
+  local __dx_origin="$PWD" __dx_path_arg="" __dx_resolved __dx_arg
+  local -a __dx_flags=()
   for __dx_arg in "$@"; do
-    if [[ $__dx_seen_path -eq 0 && "$__dx_arg" == -* && "$__dx_arg" != "-" ]]; then
-      __dx_flags+=("$__dx_arg")
-    elif [[ $__dx_seen_path -eq 0 ]]; then
-      __dx_path_arg="$__dx_arg"
-      __dx_seen_path=1
-    fi
+    case "$__dx_arg" in
+      -L|-P) __dx_flags+=("$__dx_arg") ;;
+      --) __dx_flags+=(--); break ;;
+      *) break ;;
+    esac
   done
 
-  if [[ -z "$__dx_path_arg" ]]; then
-    __dx_cd_native "$@"
-    return $?
+  # Only expand a single missing path. Bash handles symlinks and extra operands.
+  if (( $# == ${#__dx_flags[@]} + 1 )); then
+    __dx_path_arg="${!#}"
   fi
-
-  __dx_push_pwd
-  local __dx_resolved=""
-  if command -v dx >/dev/null 2>&1; then
-    __dx_resolved="$(dx resolve "$__dx_path_arg" 2>/dev/null)"
-    if [[ $? -eq 0 && -n "$__dx_resolved" ]]; then
-      __dx_cd_native "${__dx_flags[@]}" "$__dx_resolved"
-      __dx_status=$?
-    else
-      __dx_cd_native "$@"
-      __dx_status=$?
+  if [[ -n "$__dx_path_arg" && "$__dx_path_arg" != -* && ! -d "$__dx_path_arg" ]] &&
+     command -v dx >/dev/null 2>&1 && __dx_resolved="$(dx resolve "$__dx_path_arg" 2>/dev/null)" && [[ -n "$__dx_resolved" ]]; then
+    # The logical parent can contain a directory that the physical -d check missed.
+    if [[ "/$__dx_path_arg/" != */../* ]] || ! __dx_cd_native "$@" 2>/dev/null; then
+      __dx_cd_native "${__dx_flags[@]}" "$__dx_resolved" || return $?
     fi
   else
-    __dx_cd_native "$@"
-    __dx_status=$?
+    __dx_cd_native "$@" || return $?
   fi
-
-  if [[ $__dx_status -eq 0 ]]; then
+  if [[ "$PWD" != "$__dx_origin" ]]; then
+    __dx_push_pwd "$__dx_origin"
     __dx_push_pwd
   fi
-
-  return $__dx_status
+  return 0
 }
 
 up() {

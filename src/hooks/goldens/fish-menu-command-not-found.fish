@@ -9,9 +9,12 @@ function __dx_is_path_like --argument __dx_cmd
   return 1
 end
 
-function __dx_push_pwd
+function __dx_push_pwd --argument dir
   if type -q dx
-    dx stack push "$PWD" >/dev/null 2>/dev/null
+    if not set -q argv[1]
+      set dir "$PWD"
+    end
+    dx stack push "$dir" >/dev/null 2>/dev/null
   end
 end
 
@@ -130,67 +133,39 @@ function __dx_jump_mode --argument mode query
   return 0
 end
 
-function cd
-  if test (count $argv) -eq 0
-    __dx_push_pwd
-    __dx_cd_native
-    set -l __dx_status $status
-    if test $__dx_status -eq 0
-      __dx_push_pwd
-    end
-    return $__dx_status
-  end
+# Fish's cd function checks operand counts and implements cd -. Save it only once.
+if not functions -q __dx_fish_cd
+  functions -c cd __dx_fish_cd; or functions -c __dx_cd_native __dx_fish_cd
+end
 
-  if test (count $argv) -eq 1; and test "$argv[1]" = "-"
-    __dx_push_pwd
-    __dx_cd_native -
-    set -l __dx_status $status
-    if test $__dx_status -eq 0
-      __dx_push_pwd
-    end
-    return $__dx_status
-  end
-
-  set -l __dx_flags
+function __dx_cd_with_abbreviation
   set -l __dx_path_arg
-  set -l __dx_seen_path 0
-
-  for __dx_arg in $argv
-    if test $__dx_seen_path -eq 0; and string match -qr -- '^-' "$__dx_arg"; and test "$__dx_arg" != "-"
-      set __dx_flags $__dx_flags "$__dx_arg"
-    else if test $__dx_seen_path -eq 0
-      set __dx_path_arg "$__dx_arg"
-      set __dx_seen_path 1
-    end
+  if test (count $argv) -eq 1
+    set __dx_path_arg "$argv[1]"
+  else if test (count $argv) -eq 2; and test "$argv[1]" = --
+    set __dx_path_arg "$argv[2]"
   end
-
-  if test -z "$__dx_path_arg"
-    __dx_cd_native $argv
-    return $status
-  end
-
-  __dx_push_pwd
-  set -l __dx_status 0
-  if type -q dx
+  if test -n "$__dx_path_arg"; and not string match -q -- '-*' "$__dx_path_arg"; and not test -d "$__dx_path_arg"; and type -q dx
     set -l __dx_resolved (dx resolve "$__dx_path_arg" 2>/dev/null)
-    set -l __dx_resolve_status $status
-    if test $__dx_resolve_status -eq 0; and test -n "$__dx_resolved"
-      __dx_cd_native $__dx_flags "$__dx_resolved"
-      set __dx_status $status
-    else
-      __dx_cd_native $argv
-      set __dx_status $status
+    if test $status -eq 0; and test -n "$__dx_resolved"
+      # The logical parent can contain a directory that the physical -d check missed.
+      if string match -q -- '*/../*' "/$__dx_path_arg/"
+        __dx_fish_cd $argv 2>/dev/null; and return 0
+      end
+      set argv[-1] "$__dx_resolved"
     end
-  else
-    __dx_cd_native $argv
-    set __dx_status $status
   end
+  __dx_fish_cd $argv
+end
 
-  if test $__dx_status -eq 0
+function cd
+  set -l __dx_origin "$PWD"
+  __dx_cd_with_abbreviation $argv; or return $status
+  if test "$PWD" != "$__dx_origin"
+    __dx_push_pwd "$__dx_origin"
     __dx_push_pwd
   end
-
-  return $__dx_status
+  return 0
 end
 
 function up

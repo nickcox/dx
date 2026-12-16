@@ -126,11 +126,11 @@ Native `cd` or `Set-Location` handles home navigation. Bash, Zsh and Fish try to
 
 ## Path arguments
 
-Bash, Zsh and Fish try `dx resolve` on the path. On success use the resolved path. On failure or when dx is absent, try native `cd` with the original arguments. A failed change does not push a destination, though the origin may already have been recorded.
+Bash, Zsh and Fish pass existing directories to native `cd` so the shell handles symlinks and `..`. For a single missing path, try `dx resolve`. If resolution fails or dx is absent, pass the original arguments to native `cd`. Only after a successful change to a different `$PWD`, record the origin and then the destination.
 
 ## Flags
 
-Bash, Zsh and Fish separate leading flags from the path and pass them to native `cd`, for example `cd -P dir` where supported. PowerShell uses its own parameter binding rather than emulating POSIX flags.
+Bash and Zsh allow `-L` and `-P` before an abbreviation. All three shells allow `--`. Pass other options and extra operands unchanged to the shell, including Zsh’s `cd old new` substitution. Fish uses its original `cd` function for argument checks and `cd -`. PowerShell uses its own parameter binding rather than emulating POSIX flags.
 
 ## Path-like unknown commands
 

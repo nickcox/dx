@@ -76,7 +76,7 @@ fn bash_generated_hook_cd_wrapper_invokes_dx_once_and_changes_directory() {
     fs::create_dir_all(&target).expect("create target");
 
     let script = format!(
-        "source \"{hook}\"; dx() {{ printf '%s\\n' \"$1\" >> \"{marker}\"; if [[ \"$1\" == resolve ]]; then printf '%s\\n' \"{target}\"; return 0; fi; return 0; }}; cd \"project\" >/dev/null 2>&1; status=$?; printf '%s:%s' \"$status\" \"$PWD\"",
+        "source \"{hook}\"; dx() {{ printf '%s\\n' \"$1\" >> \"{marker}\"; if [[ \"$1\" == resolve ]]; then printf '%s\\n' \"{target}\"; return 0; fi; return 0; }}; cd \"proj\" >/dev/null 2>&1; status=$?; printf '%s:%s' \"$status\" \"$PWD\"",
         hook = hook.display(),
         marker = marker.display(),
         target = target.display(),
