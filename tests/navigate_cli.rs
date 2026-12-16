@@ -111,6 +111,8 @@ fn navigate_fails_for_out_of_range_and_no_match() {
     fs::create_dir_all(&now).expect("create current path");
     fs::create_dir_all(&a).expect("create stack path");
 
+    // Matching includes the full temporary path, so use a longer selector.
+    let selector = "z".repeat(a.as_os_str().len() + 1);
     let state = SessionStack {
         cwd: Some(now),
         undo: vec![a],
@@ -131,7 +133,7 @@ fn navigate_fails_for_out_of_range_and_no_match() {
     );
 
     let no_match = common::dx()
-        .args(["navigate", "back", "zzz", "--session", "s1"])
+        .args(["navigate", "back", &selector, "--session", "s1"])
         .env("XDG_RUNTIME_DIR", &runtime)
         .current_dir(temp.path())
         .output()
