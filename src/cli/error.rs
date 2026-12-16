@@ -20,6 +20,10 @@ use crate::stacks::{StackError, storage::StorageError as StackStorageError};
 /// diagnostic or chooses an exit code.
 #[derive(Debug, Error)]
 pub enum CliError {
+    #[error("dx: cannot safely pass this path to the shell")]
+    UnsafeHookPath,
+    #[error("dx: --hook-path requires a single destination")]
+    InvalidHookCommand,
     #[error("dx: {0}")]
     Config(#[from] ConfigError),
 

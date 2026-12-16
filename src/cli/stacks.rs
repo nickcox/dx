@@ -2,7 +2,7 @@
 //! per-session navigation history.
 
 use std::env;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use clap::{Args, Subcommand, ValueEnum, ValueHint};
 
@@ -10,7 +10,7 @@ use crate::common;
 use crate::complete;
 use crate::stacks::{SessionStack, StackError, storage};
 
-use super::CliError;
+use super::{CliError, PathOutput};
 
 #[derive(Debug, Subcommand)]
 pub enum StackCommand {
@@ -73,7 +73,7 @@ pub struct StackCommandArgs {
     pub command: Option<StackCommand>,
 }
 
-pub fn run_stack(args: StackCommandArgs) -> Result<(), CliError> {
+pub fn run_stack(args: StackCommandArgs, output: PathOutput) -> Result<(), CliError> {
     if let Some(command) = args.command {
         if args.list || args.clear {
             return Err(CliError::StackFlagsWithSubcommand);
@@ -93,9 +93,13 @@ pub fn run_stack(args: StackCommandArgs) -> Result<(), CliError> {
 
         let session = parent.or(child);
         return match &command {
-            StackCommand::Push(cmd) => run_push(&cmd.path, session),
-            StackCommand::Back(cmd) => run_back(session, cmd.target.as_deref(), cmd.preview),
-            StackCommand::Forward(cmd) => run_forward(session, cmd.target.as_deref(), cmd.preview),
+            StackCommand::Push(cmd) => run_push(&cmd.path, session, output),
+            StackCommand::Back(cmd) => {
+                run_step(session, cmd, complete::StackDirection::Back, output)
+            }
+            StackCommand::Forward(cmd) => {
+                run_step(session, cmd, complete::StackDirection::Forward, output)
+            }
         };
     }
 
@@ -114,9 +118,10 @@ pub fn run_stack(args: StackCommandArgs) -> Result<(), CliError> {
     Err(CliError::StackNoAction)
 }
 
-pub fn run_push(path: &str, cli_session: Option<&str>) -> Result<(), CliError> {
+fn run_push(path: &str, cli_session: Option<&str>, output: PathOutput) -> Result<(), CliError> {
     let session_id = resolve_session_id(cli_session)?;
     let target = resolve_absolute_path(path)?;
+    output.validate(&target)?;
 
     let dir = storage::ensure_session_dir()?;
     let mut stack = storage::read_session(&dir, &session_id)?;
@@ -127,26 +132,48 @@ pub fn run_push(path: &str, cli_session: Option<&str>) -> Result<(), CliError> {
     Ok(())
 }
 
-pub fn run_back(
+fn run_step(
     cli_session: Option<&str>,
-    target: Option<&str>,
-    preview: bool,
+    cmd: &StackStepCommand,
+    direction: complete::StackDirection,
+    output: PathOutput,
 ) -> Result<(), CliError> {
-    match target {
-        Some(t) => run_targeted_stack_op(cli_session, t, |stack| stack.undo(), !preview),
-        None => run_stack_operation(cli_session, |stack| stack.undo(), !preview),
+    let target = cmd.target.as_deref().map(Path::new);
+    if let Some(path) = target {
+        output.validate(path)?;
+        if !path.is_absolute() {
+            return Err(CliError::StackTargetNotAbsolute(path.display().to_string()));
+        }
     }
-}
-
-pub fn run_forward(
-    cli_session: Option<&str>,
-    target: Option<&str>,
-    preview: bool,
-) -> Result<(), CliError> {
-    match target {
-        Some(t) => run_targeted_stack_op(cli_session, t, |stack| stack.redo(), !preview),
-        None => run_stack_operation(cli_session, |stack| stack.redo(), !preview),
+    let session_id = resolve_session_id(cli_session)?;
+    let dir = storage::ensure_session_dir()?;
+    let mut stack = storage::read_session(&dir, &session_id)?;
+    // Find the actual stored destination before moving any entries.
+    let (history, empty) = match direction {
+        complete::StackDirection::Back => (&stack.undo, StackError::NothingToUndo),
+        complete::StackDirection::Forward => (&stack.redo, StackError::NothingToRedo),
+    };
+    let mut entries = history.iter().rev().enumerate();
+    let (offset, path) = match target {
+        Some(target) => entries
+            .find(|(_, path)| *path == target)
+            .ok_or_else(|| CliError::StackTargetUnreachable(target.to_owned()))?,
+        None => entries.next().ok_or(empty)?,
+    };
+    output.validate(path)?;
+    let path = path.clone();
+    if !cmd.preview {
+        let step = match direction {
+            complete::StackDirection::Back => SessionStack::undo,
+            complete::StackDirection::Forward => SessionStack::redo,
+        };
+        for _ in 0..=offset {
+            step(&mut stack)?;
+        }
+        storage::write_session(&dir, &session_id, &stack)?;
     }
+    println!("{}", path.display());
+    Ok(())
 }
 
 pub fn run_list(
@@ -201,64 +228,6 @@ pub fn run_clear(direction: StackListDirection, cli_session: Option<&str>) -> Re
     }
 
     storage::write_session(&dir, &session_id, &stack)?;
-    Ok(())
-}
-
-fn run_targeted_stack_op(
-    cli_session: Option<&str>,
-    target: &str,
-    step: fn(&mut SessionStack) -> Result<PathBuf, StackError>,
-    commit: bool,
-) -> Result<(), CliError> {
-    let target_path = PathBuf::from(target);
-    if !target_path.is_absolute() {
-        return Err(CliError::StackTargetNotAbsolute(target.to_string()));
-    }
-
-    let session_id = resolve_session_id(cli_session)?;
-    let dir = storage::ensure_session_dir()?;
-    let mut stack = storage::read_session(&dir, &session_id)?;
-
-    // Running out of history before reaching the target is as much a "not
-    // reachable" outcome as stepping off the end of the stack.
-    let max_steps = stack.undo.len() + stack.redo.len() + 1;
-    let unreachable = || CliError::StackTargetUnreachable(target_path.clone());
-    let mut reached = None;
-
-    for _ in 0..max_steps {
-        let path = step(&mut stack).map_err(|_| unreachable())?;
-        if path == target_path {
-            reached = Some(path);
-            break;
-        }
-    }
-
-    let reached = reached.ok_or_else(unreachable)?;
-
-    if commit {
-        storage::write_session(&dir, &session_id, &stack)?;
-    }
-
-    println!("{}", reached.display());
-    Ok(())
-}
-
-fn run_stack_operation(
-    cli_session: Option<&str>,
-    operation: impl FnOnce(&mut SessionStack) -> Result<PathBuf, StackError>,
-    commit: bool,
-) -> Result<(), CliError> {
-    let session_id = resolve_session_id(cli_session)?;
-    let dir = storage::ensure_session_dir()?;
-    let mut stack = storage::read_session(&dir, &session_id)?;
-
-    let output = operation(&mut stack)?;
-
-    if commit {
-        storage::write_session(&dir, &session_id, &stack)?;
-    }
-
-    println!("{}", output.display());
     Ok(())
 }
 

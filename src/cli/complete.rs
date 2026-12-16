@@ -12,7 +12,7 @@ use crate::complete::{
 use crate::frecency::ZoxideProvider;
 use crate::resolve::Resolver;
 
-use super::CliError;
+use super::{CliError, PathOutput};
 
 #[derive(Debug, Subcommand)]
 pub enum CompleteCommand {
@@ -75,7 +75,11 @@ pub enum NavigateMode {
     Forward,
 }
 
-pub fn run_complete(resolver: &Resolver, command: CompleteCommand) -> Result<(), CliError> {
+pub fn run_complete(
+    resolver: &Resolver,
+    command: CompleteCommand,
+    output: PathOutput,
+) -> Result<(), CliError> {
     let (mut candidates, json, limit) = match command {
         CompleteCommand::Paths { query, json, limit } => {
             let value = query.unwrap_or_default();
@@ -86,6 +90,13 @@ pub fn run_complete(resolver: &Resolver, command: CompleteCommand) -> Result<(),
         }
         CompleteCommand::Frecents { query, json, limit } => {
             let provider = ZoxideProvider::default();
+            if output == PathOutput::Hook {
+                let path = provider
+                    .query_one(query.as_deref().unwrap_or_default())
+                    .map_err(|_| CliError::UnsafeHookPath)?
+                    .ok_or(complete::SelectorError::EmptyCandidates)?;
+                return print_destination(&path, output);
+            }
             (
                 complete::complete_frecents(&provider, query.as_deref()),
                 json,
@@ -131,6 +142,13 @@ pub fn run_complete(resolver: &Resolver, command: CompleteCommand) -> Result<(),
         }
     };
 
+    if output == PathOutput::Hook {
+        let first = candidates
+            .first()
+            .ok_or(complete::SelectorError::EmptyCandidates)?;
+        return print_destination(first, output);
+    }
+
     if let Some(limit) = limit {
         candidates.truncate(limit);
     }
@@ -150,6 +168,7 @@ pub fn run_navigate(
     mode: NavigateMode,
     selector: Option<&str>,
     session: Option<&str>,
+    output: PathOutput,
 ) -> Result<(), CliError> {
     let session = resolve_session(session);
     let candidates = match mode {
@@ -161,6 +180,11 @@ pub fn run_navigate(
     };
 
     let path = complete::select_candidate(&candidates, selector)?;
+    print_destination(&path, output)
+}
+
+fn print_destination(path: &std::path::Path, output: PathOutput) -> Result<(), CliError> {
+    output.validate(path)?;
     println!("{}", path.display());
     Ok(())
 }
@@ -194,8 +218,13 @@ mod tests {
         };
         storage::write_session(&dir, "s1", &stack).expect("write session");
 
-        let error = run_navigate(NavigateMode::Back, Some("2"), Some("s1"))
-            .expect_err("selector beyond the stack must fail");
+        let error = run_navigate(
+            NavigateMode::Back,
+            Some("2"),
+            Some("s1"),
+            super::PathOutput::Ordinary,
+        )
+        .expect_err("selector beyond the stack must fail");
 
         assert!(matches!(
             error,

@@ -16,7 +16,7 @@ These contracts apply to Bash, Zsh, Fish and PowerShell. Rust resolves paths, se
 - `dx resolve` returns one resolved path on success.
 - `dx complete paths` and peer completion modes return completion candidates for shell consumption.
 - `dx navigate` performs selector resolution for `up|back|forward` in Rust.
-- `dx stack` handles stack push/undo/redo operations.
+- `dx stack` handles `push`, `back` and `forward` operations.
 - `dx menu` returns JSON actions for shell buffer replacement logic.
 
 ## 3. Commands
@@ -45,8 +45,8 @@ These contracts apply to Bash, Zsh, Fish and PowerShell. Rust resolves paths, se
 
 - `dx navigate <up|back|forward> [selector]`
 - `dx stack push <path>`
-- `dx stack undo [--target <absolute-path>]`
-- `dx stack redo [--target <absolute-path>]`
+- `dx stack back [--target <absolute-path>] [--preview]`
+- `dx stack forward [--target <absolute-path>] [--preview]`
 
 ## 3.4 Menu boundary
 
@@ -61,11 +61,30 @@ These contracts apply to Bash, Zsh, Fish and PowerShell. Rust resolves paths, se
 
 ## 4. Shell Hook Integration
 
+### Internal single-path interface
+
+Put `--hook-path` immediately after `dx`. This prefix is not part of public completion or help output.
+
+```text
+dx --hook-path resolve -- QUERY
+dx --hook-path navigate up|back|forward [--session ID] [-- SELECTOR]
+dx --hook-path complete recents [--session ID] [-- QUERY]
+dx --hook-path complete frecents [-- QUERY]
+dx --hook-path stack push [--session ID] -- PATH
+dx --hook-path stack back|forward [--session ID] [--preview] [--target PATH]
+```
+
+- Status 0: read one absolute UTF-8 path. Remove only the final LF. Preserve spaces and other Unicode. Do not split or trim the result.
+- Status 3: unsafe path or invalid UTF-8 input. Stdout is empty. Stop without retrying native resolution, selecting another candidate or changing history. Stack commands check the destination before changing the stack.
+- Status 1: ordinary failure, including no match. Status 2: invalid syntax, unsupported hook commands and help or version requests. These requests leave stdout empty. Never navigate using stdout from a failed command.
+
+Recent and frecent jumps request the first match, not a list. Do not pass `--limit`, `--json` or `--list`. Both frecent modes trim the query and pass it as one argument if non-empty. Jumps use `zoxide query --`, so a leading hyphen is literal. Ordinary completion uses `zoxide query --list` without the delimiter, so zoxide can interpret that query as an option. Only one trailing LF is removed. CR, LF or NUL anywhere in the remaining path is unsafe. dx cannot detect paths omitted or altered by zoxide before it writes the record.
+
 ## 4.1 Thin-wrapper model
 
 - Hooks call native shell primitives (`builtin cd` / `Set-Location`) for directory changes.
 - Hooks call `dx stack push` around successful transitions where required by mode semantics.
-- `back`/`forward` style transitions call `dx stack undo` / `dx stack redo` and optional `--target` when selector-based.
+- `back` and `forward` call `dx stack back` and `dx stack forward` respectively, with `--target` when a selector specifies the destination.
 
 ## 4.2 Selector and completion model
 

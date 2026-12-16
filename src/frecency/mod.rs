@@ -86,6 +86,29 @@ impl ZoxideProvider {
         }
     }
 
+    /// A list cannot distinguish embedded newlines from record boundaries.
+    pub(crate) fn query_one(&self, filter: &str) -> Result<Option<PathBuf>, std::str::Utf8Error> {
+        if !self.is_available() {
+            return Ok(None);
+        }
+        let mut command = Command::new(&self.binary);
+        command.args(["query", "--"]);
+        let filter = filter.trim();
+        if !filter.is_empty() {
+            command.arg(filter);
+        }
+        let Ok(output) = command.output() else {
+            return Ok(None);
+        };
+        if !output.status.success() || output.stdout.is_empty() {
+            return Ok(None);
+        }
+        let record = std::str::from_utf8(&output.stdout)?;
+        Ok(Some(PathBuf::from(
+            record.strip_suffix('\n').unwrap_or(record),
+        )))
+    }
+
     fn detect_availability(&self) -> bool {
         Command::new(&self.binary)
             .arg("--version")

@@ -112,19 +112,99 @@ fn patch(script: String, needle: &str, replacement: &str) -> String {
     script.replace(needle, replacement)
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum PathOutput {
+    Ordinary,
+    Hook,
+}
+
+impl PathOutput {
+    fn validate(self, path: &std::path::Path) -> Result<(), CliError> {
+        if self == Self::Ordinary {
+            return Ok(());
+        }
+        let text = path.to_str().ok_or(CliError::UnsafeHookPath)?;
+        if !path.is_absolute() || text.contains(['\r', '\n', '\0']) {
+            return Err(CliError::UnsafeHookPath);
+        }
+        Ok(())
+    }
+}
+
+#[cfg(all(test, unix))]
+#[test]
+fn checked_path_rejects_invalid_native_bytes_before_display() {
+    use std::os::unix::ffi::OsStrExt;
+    let path = std::path::Path::new(std::ffi::OsStr::from_bytes(b"/bad\xff"));
+    assert!(matches!(
+        PathOutput::Hook.validate(path),
+        Err(CliError::UnsafeHookPath)
+    ));
+}
+
+// Consume the internal prefix outside clap so generated completions stay unchanged.
+fn parse_and_run() -> Result<(), CliError> {
+    let mut args: Vec<_> = std::env::args_os().collect();
+    if !args.get(1).is_some_and(|arg| arg == "--hook-path") {
+        return dispatch(Cli::parse_from(args), PathOutput::Ordinary);
+    }
+    args.remove(1);
+    if args.iter().skip(1).any(|arg| arg.to_str().is_none()) {
+        return Err(CliError::UnsafeHookPath);
+    }
+    // Clap normally prints help and version to stdout and exits successfully.
+    // Only a selected path may do that in hook mode.
+    let cli = Cli::try_parse_from(args).map_err(|_| CliError::InvalidHookCommand)?;
+    dispatch(cli, PathOutput::Hook)
+}
+
 pub fn run() -> i32 {
-    match dispatch(Cli::parse()) {
+    match parse_and_run() {
         Ok(()) => 0,
         Err(error) => {
             if !error.is_silent() {
                 eprintln!("{error}");
             }
-            1
+            match error {
+                CliError::InvalidHookCommand => 2,
+                CliError::UnsafeHookPath => 3,
+                _ => 1,
+            }
         }
     }
 }
 
-fn dispatch(cli: Cli) -> Result<(), CliError> {
+fn dispatch(cli: Cli, output: PathOutput) -> Result<(), CliError> {
+    if output == PathOutput::Hook
+        && !matches!(
+            &cli.command,
+            Commands::Resolve {
+                list: false,
+                json: false,
+                ..
+            } | Commands::Navigate { .. }
+                | Commands::Complete {
+                    command: complete::CompleteCommand::Recents {
+                        json: false,
+                        limit: None,
+                        ..
+                    } | complete::CompleteCommand::Frecents {
+                        json: false,
+                        limit: None,
+                        ..
+                    }
+                }
+                | Commands::Stack(stacks::StackCommandArgs {
+                    command: Some(_),
+                    list: false,
+                    clear: false,
+                    json: false,
+                    ..
+                })
+        )
+    {
+        return Err(CliError::InvalidHookCommand);
+    }
     match cli.command {
         Commands::Init {
             shell,
@@ -133,18 +213,18 @@ fn dispatch(cli: Cli) -> Result<(), CliError> {
             native_menu,
         } => init::run_init(shell, command_not_found, menu, native_menu),
         Commands::Resolve { query, list, json } => {
-            with_config(|_, resolver| resolve::run_resolve(resolver, &query, list, json))
+            with_config(|_, resolver| resolve::run_resolve(resolver, &query, list, json, output))
         }
         Commands::Complete { command } => {
-            with_config(|_, resolver| complete::run_complete(resolver, command))
+            with_config(|_, resolver| complete::run_complete(resolver, command, output))
         }
         Commands::Navigate {
             mode,
             selector,
             session,
-        } => complete::run_navigate(mode, selector.as_deref(), session.as_deref()),
+        } => complete::run_navigate(mode, selector.as_deref(), session.as_deref(), output),
         Commands::Bookmarks { json, command } => bookmarks::run_bookmarks(command, json),
-        Commands::Stack(args) => stacks::run_stack(args),
+        Commands::Stack(args) => stacks::run_stack(args, output),
         Commands::Menu(cmd) => {
             with_config(|config, resolver| menu::run_menu(&config.menu, resolver, cmd))
         }

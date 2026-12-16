@@ -28,6 +28,7 @@ pub fn run_resolve(
     query: &str,
     list: bool,
     json: bool,
+    output: super::PathOutput,
 ) -> Result<(), CliError> {
     let mode = if json {
         ResolveMode::Json
@@ -43,7 +44,10 @@ pub fn run_resolve(
         raw: query,
         cwd: &cwd,
     }) {
-        Ok(result) => emit_success(&result.path, mode),
+        Ok(result) => {
+            output.validate(&result.path)?;
+            emit_success(&result.path, mode)
+        }
         Err(error) => emit_error(error, mode),
     }
 }
