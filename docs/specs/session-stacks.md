@@ -8,7 +8,7 @@ Stack commands create `dx-sessions` under a non-blank `XDG_RUNTIME_DIR`, otherwi
 
 ## Session identity
 
-`dx stack push /src --session 123` uses `123.json`. A non-blank explicit ID takes priority over `DX_SESSION`. Use ASCII letters, digits, hyphens and underscores. Stack commands fail without an ID rather than guessing the parent process.
+`dx stack --session 123 push /src` and `dx stack push /src --session 123` both use `123.json`. The same rule applies to `back` and `forward`, including `--preview`. A non-blank explicit ID takes priority over `DX_SESSION`. If both positions specify different non-blank IDs, the command fails before accessing either file. Use ASCII letters, digits, hyphens and underscores. Stack commands fail without an ID rather than guessing the parent process.
 
 ## Session data
 

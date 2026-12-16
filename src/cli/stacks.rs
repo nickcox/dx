@@ -79,14 +79,23 @@ pub fn run_stack(args: StackCommandArgs) -> Result<(), CliError> {
             return Err(CliError::StackFlagsWithSubcommand);
         }
 
-        return match command {
-            StackCommand::Push(cmd) => run_push(&cmd.path, cmd.session.as_deref()),
-            StackCommand::Back(cmd) => {
-                run_back(cmd.session.as_deref(), cmd.target.as_deref(), cmd.preview)
-            }
-            StackCommand::Forward(cmd) => {
-                run_forward(cmd.session.as_deref(), cmd.target.as_deref(), cmd.preview)
-            }
+        // Keep both parsed values so a conflicting ID cannot silently replace the first.
+        let child = match &command {
+            StackCommand::Push(cmd) => cmd.session.as_deref(),
+            StackCommand::Back(cmd) | StackCommand::Forward(cmd) => cmd.session.as_deref(),
+        };
+        let non_blank = |id: &&str| !id.trim().is_empty();
+        let parent = args.session.as_deref().filter(non_blank);
+        let child = child.filter(non_blank);
+        if parent.is_some() && child.is_some() && parent != child {
+            return Err(CliError::ConflictingStackSessions);
+        }
+
+        let session = parent.or(child);
+        return match &command {
+            StackCommand::Push(cmd) => run_push(&cmd.path, session),
+            StackCommand::Back(cmd) => run_back(session, cmd.target.as_deref(), cmd.preview),
+            StackCommand::Forward(cmd) => run_forward(session, cmd.target.as_deref(), cmd.preview),
         };
     }
 

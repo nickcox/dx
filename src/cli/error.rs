@@ -51,6 +51,8 @@ pub enum CliError {
     StackJson(#[source] serde_json::Error),
     #[error("dx stack: missing session id (use --session or DX_SESSION)")]
     MissingSessionId,
+    #[error("dx stack: conflicting --session IDs before and after the stack subcommand")]
+    ConflictingStackSessions,
     #[error("dx stack: cannot combine --list/--clear with subcommands")]
     StackFlagsWithSubcommand,
     #[error("dx stack: cannot combine --list and --clear")]

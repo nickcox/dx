@@ -151,12 +151,18 @@ are no candidates, the index is out of range, or nothing matches.
 
 Inspects and edits the current session's directory history.
 
+A non-blank `--session ID` overrides `DX_SESSION`. Blank IDs are ignored.
+You can put `--session ID` before or after `push`, `back` or `forward`,
+including when using `--preview`. If the two positions specify different
+non-blank IDs, `dx stack` writes a diagnostic to stderr and exits with status
+`1` without accessing either session.
+
 ```bash
-dx stack --list [--direction back|forward|both] [--json]
-dx stack --clear [--direction back|forward|both]
-dx stack push <path>
-dx stack back [--preview]
-dx stack forward [--preview]
+dx stack [--session ID] --list [--direction back|forward|both] [--json]
+dx stack [--session ID] --clear [--direction back|forward|both]
+dx stack [--session ID] push <path> [--session ID]
+dx stack [--session ID] back [--preview] [--session ID]
+dx stack [--session ID] forward [--preview] [--session ID]
 ```
 
 `--list --json` emits the same array shape as `dx complete`, byte for byte.

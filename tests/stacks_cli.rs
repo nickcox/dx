@@ -157,6 +157,152 @@ fn stack_preview_reports_destination_without_mutating_history() {
 }
 
 #[test]
+fn explicit_stack_session_selects_only_the_requested_file() {
+    for before in [true, false] {
+        for env in [Some("other"), None] {
+            for action in ["push", "back", "forward"] {
+                for preview in [false, true] {
+                    if preview && action == "push" {
+                        continue;
+                    }
+                    let temp = common::temp_dir("stack-session-position");
+                    let runtime = temp.path().join("runtime");
+                    let dir = |name: &str| {
+                        let path = temp.path().join(name);
+                        fs::create_dir(&path).unwrap();
+                        common::canonical(&path)
+                    };
+                    let mut expected = SessionStack {
+                        cwd: Some(dir("current")),
+                        undo: vec![dir("previous")],
+                        redo: vec![dir("next")],
+                    };
+                    let other = SessionStack {
+                        cwd: Some(dir("other-current")),
+                        undo: vec![dir("other-previous")],
+                        redo: vec![dir("other-next")],
+                    };
+                    common::write_session(&runtime, "selected", &expected);
+                    common::write_session(&runtime, "other", &other);
+                    let selected_file = runtime.join("dx-sessions/selected.json");
+                    let other_file = runtime.join("dx-sessions/other.json");
+                    let selected_bytes = fs::read(&selected_file).unwrap();
+                    let other_bytes = fs::read(&other_file).unwrap();
+
+                    let mut cmd = common::dx();
+                    cmd.env("XDG_RUNTIME_DIR", &runtime)
+                        .env_remove("DX_SESSION");
+                    if let Some(id) = env {
+                        cmd.env("DX_SESSION", id);
+                    }
+                    cmd.arg("stack");
+                    if before {
+                        cmd.args(["--session", "selected"]);
+                    }
+                    cmd.arg(action);
+                    let destination = match action {
+                        "push" => {
+                            let path = dir("new");
+                            cmd.arg(&path);
+                            expected.push(path).unwrap()
+                        }
+                        "back" => expected.undo().unwrap(),
+                        "forward" => expected.redo().unwrap(),
+                        _ => unreachable!(),
+                    };
+                    if preview {
+                        cmd.arg("--preview");
+                    }
+                    if !before {
+                        cmd.args(["--session", "selected"]);
+                    }
+                    let output = cmd.output().unwrap();
+                    assert!(output.status.success(), "{cmd:?}: {output:?}");
+                    assert_eq!(fs::read(&other_file).unwrap(), other_bytes, "{cmd:?}");
+                    common::assert_same_path(
+                        String::from_utf8_lossy(&output.stdout).trim(),
+                        destination,
+                    );
+                    if preview {
+                        assert_eq!(fs::read(&selected_file).unwrap(), selected_bytes);
+                    } else {
+                        assert_eq!(read_session(&selected_file), expected);
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn matching_and_blank_stack_session_ids_select_the_non_blank_id_or_environment() {
+    for (parent, child, expected) in [
+        ("same", "same", "same"),
+        ("same", " ", "same"),
+        ("", "same", "same"),
+        (" ", "", "fallback"),
+    ] {
+        let temp = common::temp_dir("stack-session-pair");
+        let runtime = temp.path().join("runtime");
+        fs::create_dir(&runtime).unwrap();
+        let path = common::canonical(temp.path());
+        let output = common::dx()
+            .args(["stack", "--session", parent, "push", "--session", child])
+            .arg(&path)
+            .env("XDG_RUNTIME_DIR", &runtime)
+            .env("DX_SESSION", "fallback")
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{output:?}");
+        let sessions = runtime.join("dx-sessions");
+        assert_eq!(
+            read_session(&sessions.join(format!("{expected}.json"))).cwd,
+            Some(path)
+        );
+        let other = if expected == "same" {
+            "fallback"
+        } else {
+            "same"
+        };
+        assert!(!sessions.join(format!("{other}.json")).exists());
+    }
+}
+
+#[test]
+fn conflicting_stack_sessions_fail_before_writing() {
+    let temp = common::temp_dir("stack-session-conflict");
+    let runtime = temp.path().join("runtime");
+    fs::create_dir(&runtime).unwrap();
+    for (action, preview) in [
+        ("push", false),
+        ("back", false),
+        ("back", true),
+        ("forward", false),
+        ("forward", true),
+    ] {
+        let mut cmd = common::dx();
+        cmd.args(["stack", "--session", "first", action, "--session", "second"]);
+        if action == "push" {
+            cmd.arg(temp.path());
+        } else if preview {
+            cmd.arg("--preview");
+        }
+        let output = cmd
+            .env("XDG_RUNTIME_DIR", &runtime)
+            .env("DX_SESSION", "third")
+            .output()
+            .unwrap();
+        assert_eq!(output.status.code(), Some(1));
+        assert!(output.stdout.is_empty());
+        assert_eq!(
+            String::from_utf8_lossy(&output.stderr).trim(),
+            "dx stack: conflicting --session IDs before and after the stack subcommand"
+        );
+        assert!(!runtime.join("dx-sessions").exists());
+    }
+}
+
+#[test]
 fn missing_session_id_returns_error() {
     let temp = common::temp_dir("stacks-missing-session");
     let runtime = temp.path().join("runtime");
