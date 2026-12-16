@@ -2,6 +2,6 @@
 //! benches can reach it.
 
 fn main() {
-    let code = dx::cli::run();
+    let code = dx::run();
     std::process::exit(code);
 }

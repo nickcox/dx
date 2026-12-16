@@ -3,8 +3,7 @@ mod common;
 use std::fs;
 use std::time::{Duration, Instant};
 
-use dx::config::AppConfig;
-use dx::resolve::{ResolveQuery, Resolver};
+use dx::internal::{AppConfig, ResolveQuery, Resolver};
 
 #[test]
 fn typical_queries_complete_under_50ms_per_query() {

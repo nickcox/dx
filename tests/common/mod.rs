@@ -127,7 +127,7 @@ pub fn create_private_dir(path: &Path) {
 
 /// Writes a session file the way `dx stack` would, for tests that need a stack
 /// in place before invoking the binary.
-pub fn write_session(runtime: &Path, session: &str, state: &dx::stacks::SessionStack) {
+pub fn write_session(runtime: &Path, session: &str, state: &dx::internal::SessionStack) {
     let file = create_session_file(runtime, session);
     serde_json::to_writer(file, state).expect("write session");
 }

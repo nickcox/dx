@@ -1,6 +1,6 @@
 mod common;
 
-use dx::config::{AppConfig, ConfigError, config_path};
+use dx::internal::{AppConfig, ConfigError, config_path};
 use std::{env, path::PathBuf};
 
 #[test]

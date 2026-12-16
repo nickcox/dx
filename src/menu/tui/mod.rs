@@ -21,6 +21,8 @@ pub enum MenuResult {
         terminal: crate::menu::action::TerminalState,
         geometry: Option<crate::menu::action::TerminalGeometry>,
     },
+    // The non-interactive stub cannot receive a cancellation.
+    #[cfg_attr(not(unix), allow(dead_code))]
     Cancelled {
         filter_query: String,
         changed_query: bool,
@@ -33,6 +35,8 @@ pub type QueryFn<'a> = Box<dyn Fn(&str) -> CompletionCandidates + 'a>;
 
 /// What a single menu session should show. Fixed for as long as the menu is
 /// open — only the typed refinement varies, and that is held internally.
+// The stub only needs the candidates and query, not the interactive controls.
+#[cfg_attr(not(unix), allow(dead_code))]
 pub struct MenuRequest<'a> {
     pub candidates: CompletionCandidates,
     pub query: &'a str,
@@ -62,6 +66,7 @@ impl MenuRequest<'_> {
 
 /// Presentation settings, all sourced from `DX_MENU_*` environment variables.
 #[derive(Debug, Clone, Default)]
+#[cfg_attr(not(unix), allow(dead_code))]
 pub struct MenuOptions {
     pub max_rows: u16,
     pub item_max_len: Option<usize>,

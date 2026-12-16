@@ -1,9 +1,7 @@
 //! [`Resolver::resolve`] looks for a directory on the filesystem first. For a
 //! plain query, it checks for an exact bookmark only if no directory matches.
 //! Multiple distinct matches return [`ResolveError::Ambiguous`].
-//!
-//! Use [`Resolver::with_bookmarks`] with your own [`BookmarkSource`] to supply
-//! exact matches for resolution and prefix matches for completion.
+//! Completion uses prefix matches from the same bookmark source.
 pub mod abbreviation;
 mod bookmarks;
 mod completion;
@@ -20,7 +18,7 @@ use thiserror::Error;
 
 pub use bookmarks::{BookmarkSource, NoBookmarks};
 
-use crate::config::{AppConfig, ConfigError};
+use crate::config::AppConfig;
 
 #[derive(Debug, Clone)]
 pub struct ResolveQuery<'a> {
@@ -70,12 +68,12 @@ pub struct CompletionCandidates {
 
 impl CompletionCandidates {
     /// Truncates to `limit`, recording whether anything was dropped.
-    pub fn limited(paths: Vec<PathBuf>, limit: Option<usize>) -> Self {
+    pub(crate) fn limited(paths: Vec<PathBuf>, limit: Option<usize>) -> Self {
         let (paths, has_more) = crate::common::truncate_with_has_more(paths, limit);
         Self { paths, has_more }
     }
 
-    pub fn empty() -> Self {
+    pub(crate) fn empty() -> Self {
         Self {
             paths: Vec::new(),
             has_more: false,
@@ -84,10 +82,6 @@ impl CompletionCandidates {
 }
 
 impl Resolver {
-    pub fn from_environment() -> Result<Self, ConfigError> {
-        Ok(Self::from_config(&AppConfig::load()?))
-    }
-
     pub fn from_config(config: &AppConfig) -> Self {
         Self::with_bookmarks(config.clone(), crate::bookmarks::StoredBookmarks::new())
     }

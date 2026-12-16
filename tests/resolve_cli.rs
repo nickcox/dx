@@ -3,8 +3,7 @@ mod common;
 use std::fs;
 use std::path::PathBuf;
 
-use dx::config::AppConfig;
-use dx::resolve::{BookmarkSource, ResolveError, ResolveQuery, Resolver};
+use dx::internal::{AppConfig, BookmarkSource, ResolveError, ResolveQuery, Resolver};
 
 #[test]
 fn home_paths_take_precedence_over_cwd_and_configured_roots() {

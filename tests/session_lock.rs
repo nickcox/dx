@@ -2,7 +2,7 @@ mod common;
 #[path = "../src/common/lock.rs"]
 mod lock;
 
-use dx::stacks::{SessionStack, storage};
+use dx::internal::{DEFAULT_STALE_TTL, SessionStack, StorageError, cleanup_stale, write_session};
 use std::{
     fs,
     path::{Path, PathBuf},
@@ -109,7 +109,7 @@ fn busy_session_skips_cleanup_times_out_then_recovers() {
             .status
             .success()
     );
-    storage::cleanup_stale(&dir, Duration::ZERO);
+    cleanup_stale(&dir, Duration::ZERO);
     assert_eq!(fs::read(&file).unwrap(), before);
     let result = stack(root, "a").arg("--clear").output().unwrap();
     assert!(!result.status.success());
@@ -195,7 +195,7 @@ fn expired_reads_work_without_creating_files_or_waiting_for_a_writer() {
     assert_eq!(dir.read_dir().unwrap().count(), 2);
     assert_eq!(fs::read(&file).unwrap(), before);
     drop(guard);
-    storage::cleanup_stale(dir, storage::DEFAULT_STALE_TTL);
+    cleanup_stale(dir, DEFAULT_STALE_TTL);
     assert!(!file.exists());
 }
 
@@ -241,8 +241,8 @@ fn invalid_snapshot_has_no_storage_side_effects() {
     };
     let reject = || {
         assert!(matches!(
-            storage::write_session(&dir, "a", &invalid),
-            Err(storage::StorageError::InvalidSession { .. })
+            write_session(&dir, "a", &invalid),
+            Err(StorageError::InvalidSession { .. })
         ))
     };
     reject();

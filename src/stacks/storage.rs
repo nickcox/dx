@@ -51,12 +51,6 @@ pub enum StorageError {
     },
 }
 
-pub fn ensure_session_dir() -> Result<PathBuf, StorageError> {
-    let dir = session_directory();
-    ensure_dir(&dir)?;
-    Ok(dir)
-}
-
 fn ensure_dir(dir: &Path) -> Result<(), StorageError> {
     directory::check(dir, true).map_err(|source| StorageError::CreateSessionDir {
         path: dir.display().to_string(),

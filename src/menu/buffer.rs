@@ -95,7 +95,8 @@ fn command_to_mode(command: &str) -> Option<CompletionMode> {
 ///
 /// Returns `None` if the buffer is empty, the cursor precedes the end of the
 /// command token, or the command token is not a recognized navigation command.
-pub fn parse_buffer(buffer: &str, cursor: usize) -> Option<ParsedBuffer> {
+#[cfg(test)]
+fn parse_buffer(buffer: &str, cursor: usize) -> Option<ParsedBuffer> {
     parse_buffer_with_mode(buffer, cursor, false)
 }
 
@@ -115,7 +116,7 @@ pub fn parse_buffer_with_override_mode(
 ///
 /// When `psreadline_mode` is true, POSIX flagged `cd` forms (`-L`, `-P`, `--`)
 /// are treated as non-intervention/fallback forms.
-pub fn parse_buffer_with_mode(
+fn parse_buffer_with_mode(
     buffer: &str,
     cursor: usize,
     psreadline_mode: bool,

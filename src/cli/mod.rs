@@ -16,11 +16,11 @@ use output::CommandResult;
 mod resolve;
 mod stacks;
 
-pub use error::CliError;
+use error::CliError;
 
 #[derive(Debug, Parser)]
 #[command(name = "dx", version, about = "Directory navigation helper")]
-pub struct Cli {
+struct Cli {
     #[command(subcommand)]
     command: Commands,
 }
@@ -65,7 +65,7 @@ enum Commands {
     Menu(menu::MenuCommand),
 }
 
-pub fn completion_script(shell: Shell) -> String {
+pub(crate) fn completion_script(shell: Shell) -> String {
     use clap_complete::{generate, shells};
 
     let mut command = Cli::command();
@@ -160,6 +160,8 @@ fn parse_and_run() -> CommandResult {
     dispatch(cli, PathOutput::Hook)
 }
 
+/// Runs `dx` with the process arguments and returns its exit status.
+/// Argument parsing may exit the process directly for help, version or usage errors.
 pub fn run() -> i32 {
     output::finish(parse_and_run(), &mut std::io::stderr().lock())
 }

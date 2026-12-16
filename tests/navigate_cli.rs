@@ -1,6 +1,6 @@
 use std::fs;
 
-use dx::stacks::SessionStack;
+use dx::internal::SessionStack;
 
 mod common;
 

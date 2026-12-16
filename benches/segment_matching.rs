@@ -3,7 +3,7 @@
 
 use std::time::Instant;
 
-use dx::resolve::abbreviation::matches_segment;
+use dx::internal::matches_segment;
 
 fn names(count: usize) -> Vec<String> {
     (0..count).map(|index| format!("entry{index:04}")).collect()

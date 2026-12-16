@@ -1,6 +1,6 @@
 mod common;
 
-use dx::stacks::SessionStack;
+use dx::internal::SessionStack;
 use std::fs;
 use std::io::pipe;
 use std::path::Path;

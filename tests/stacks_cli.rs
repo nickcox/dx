@@ -1,7 +1,7 @@
 use std::fs;
 use std::path::Path;
 
-use dx::stacks::SessionStack;
+use dx::internal::SessionStack;
 
 mod common;
 
@@ -442,10 +442,7 @@ fn check_session_directory() {
     let Some(expected) = std::env::var_os("DX_EXPECTED_DIRECTORY") else {
         return;
     };
-    assert_eq!(
-        dx::stacks::storage::session_directory(),
-        Path::new(&expected)
-    );
+    assert_eq!(dx::internal::session_directory(), Path::new(&expected));
     println!("session-directory-checked");
 }
 
@@ -529,7 +526,7 @@ fn unsafe_fallback_is_not_read_written_or_swept() {
                 .unwrap()
                 .set_modified(std::time::UNIX_EPOCH)
                 .unwrap();
-            dx::stacks::storage::cleanup_stale(&dir, std::time::Duration::ZERO);
+            dx::internal::cleanup_stale(&dir, std::time::Duration::ZERO);
             assert!(stale.exists(), "{case}");
         }
         let query = fallback_command(root)
@@ -652,7 +649,7 @@ fn unsafe_xdg_is_not_read_written_or_swept() {
             .unwrap()
             .set_modified(std::time::UNIX_EPOCH)
             .unwrap();
-        dx::stacks::storage::cleanup_stale(&xdg.join("dx-sessions"), std::time::Duration::ZERO);
+        dx::internal::cleanup_stale(&xdg.join("dx-sessions"), std::time::Duration::ZERO);
         assert_eq!(fs::read(&history).unwrap(), before, "{case}");
         assert!(!dir.join(".last-cleanup").exists(), "{case}");
         assert!(!fallback_dir(root).exists());

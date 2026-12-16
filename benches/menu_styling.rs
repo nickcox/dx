@@ -4,7 +4,7 @@
 use std::path::PathBuf;
 use std::time::Instant;
 
-use dx::menu::ls_colors::{LsColorsConfig, parse_ls_colors};
+use dx::internal::{LsColorsConfig, parse_ls_colors};
 
 /// A stand-in for a populated LS_COLORS: the usual file-type entries plus a
 /// long tail of extensions, which is what makes the suffix scan expensive.

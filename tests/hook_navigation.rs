@@ -86,7 +86,7 @@ fn generated_hooks_use_one_checked_destination() {
             if !saved {
                 assert_eq!(fs::read(&file).unwrap(), before, "{shell} {action}");
             } else {
-                let state: dx::stacks::SessionStack =
+                let state: dx::internal::SessionStack =
                     serde_json::from_slice(&fs::read(&file).unwrap()).unwrap();
                 assert_eq!(state.cwd.as_deref(), Some(end));
             }
@@ -99,7 +99,7 @@ fn generated_hooks_use_one_checked_destination() {
             common::write_session(
                 &root,
                 "test",
-                &dx::stacks::SessionStack {
+                &dx::internal::SessionStack {
                     cwd: Some(root.join("stale")),
                     undo: history.clone(),
                     redo: history,
@@ -139,7 +139,7 @@ fn generated_hooks_use_one_checked_destination() {
             common::write_session(
                 &root,
                 "test",
-                &dx::stacks::SessionStack {
+                &dx::internal::SessionStack {
                     cwd: Some(root.clone()),
                     undo: vec![safe.clone()],
                     redo: vec![safe.clone()],
@@ -150,7 +150,7 @@ fn generated_hooks_use_one_checked_destination() {
         let child = safe.join("child");
         fs::create_dir(&child).unwrap();
         run(&child, "up 1", 0, &safe, true);
-        let state: dx::stacks::SessionStack =
+        let state: dx::internal::SessionStack =
             serde_json::from_slice(&fs::read(&file).unwrap()).unwrap();
         assert_eq!(state.undo.last(), Some(&child));
 

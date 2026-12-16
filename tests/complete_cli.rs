@@ -1,7 +1,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use dx::stacks::SessionStack;
+use dx::internal::SessionStack;
 
 mod common;
 

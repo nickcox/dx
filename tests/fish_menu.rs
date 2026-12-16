@@ -3,8 +3,7 @@
 
 mod common;
 
-use dx::menu::{MenuAction, TerminalGeometry, TerminalState};
-use dx::shell::{Shell, quote_path};
+use dx::internal::{MenuAction, Shell, TerminalGeometry, TerminalState, quote_path};
 use std::fs;
 use std::time::{Duration, Instant};
 

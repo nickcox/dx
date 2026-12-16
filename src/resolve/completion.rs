@@ -12,7 +12,7 @@ use super::{
 };
 
 impl Resolver {
-    pub fn collect_completion_candidates(&self, raw_query: &str) -> Vec<PathBuf> {
+    pub(crate) fn collect_completion_candidates(&self, raw_query: &str) -> Vec<PathBuf> {
         self.collect_completion_candidates_with_meta(raw_query)
             .paths
     }
@@ -26,7 +26,7 @@ impl Resolver {
         self.collect_completion_candidates_impl(raw_query, limit, cwd)
     }
 
-    pub fn collect_completion_candidates_with_meta(&self, raw_query: &str) -> CompletionCandidates {
+    fn collect_completion_candidates_with_meta(&self, raw_query: &str) -> CompletionCandidates {
         self.collect_completion_candidates_impl(raw_query, None, None)
     }
 

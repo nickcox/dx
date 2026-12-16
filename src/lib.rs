@@ -1,39 +1,48 @@
 //! `dx` resolves abbreviated directory queries to a single path, so `dx resolve p/s/m`
 //! reaches `projects/sample/module` without typing it out.
 //!
-//! The binary is a thin shell over this library: [`cli`] parses arguments and
-//! maps errors to exit codes, and everything it prints is consumed by a shell
-//! hook that `dx init` generates.
-//!
-//! [`resolve`] searches the filesystem and bookmarks using settings from
-//! [`config`]. [`complete`] also offers separate completion sources for session
-//! history ([`stacks`]) and zoxide. [`menu`] displays candidates interactively.
-//! [`shell`] identifies the shells supported by the CLI.
-//!
-//! # Example
+//! The binary calls [`run`] to process its arguments and exits with the returned status.
 //!
 //! ```no_run
-//! use dx::resolve::{ResolveQuery, Resolver};
-//!
-//! let resolver = Resolver::from_environment()?;
-//! let resolved = resolver.resolve(ResolveQuery {
-//!     raw: "p/s",
-//!     cwd: &std::env::current_dir()?,
-//! })?;
-//! println!("{}", resolved.path.display());
-//! # Ok::<(), Box<dyn std::error::Error>>(())
+//! let _: fn() -> i32 = dx::run;
 //! ```
 
-pub(crate) mod bookmarks;
-pub mod cli;
-pub(crate) mod common;
-pub mod complete;
-pub mod config;
-pub(crate) mod frecency;
-pub(crate) mod hooks;
-pub mod menu;
-pub mod resolve;
-pub mod shell;
-pub mod stacks;
+mod bookmarks;
+mod cli;
+mod common;
+mod complete;
+mod config;
+mod frecency;
+mod hooks;
+mod menu;
+mod resolve;
+mod shell;
+mod stacks;
 #[cfg(test)]
-pub(crate) mod test_support;
+mod test_support;
+
+pub use cli::run;
+
+/// Unsupported access for this package's integration tests and benchmarks only.
+/// These items can change or disappear without notice.
+#[doc(hidden)]
+pub mod internal {
+    // Benchmarks, some shared with integration tests.
+    pub use crate::complete::cwd_relative_label;
+    pub use crate::config::AppConfig;
+    pub use crate::menu::ls_colors::{LsColorsConfig, parse_ls_colors};
+    pub use crate::resolve::abbreviation::matches_segment;
+    pub use crate::resolve::{ResolveQuery, Resolver};
+
+    // Integration tests.
+    pub use crate::complete::{CompletionMode, StackDirection, select_candidate};
+    pub use crate::config::{ConfigError, config_path};
+    pub use crate::menu::action::{TerminalGeometry, TerminalState};
+    pub use crate::menu::{MenuAction, MenuMode, source_candidates_with_meta};
+    pub use crate::resolve::{BookmarkSource, ResolveError};
+    pub use crate::shell::{Shell, quote_path};
+    pub use crate::stacks::SessionStack;
+    pub use crate::stacks::storage::{
+        DEFAULT_STALE_TTL, StorageError, cleanup_stale, session_directory, write_session,
+    };
+}

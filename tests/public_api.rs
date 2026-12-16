@@ -1,11 +1,10 @@
 use std::fs;
 use std::path::PathBuf;
 
-use dx::complete::{self, CompletionMode};
-use dx::config::AppConfig;
-use dx::menu::{self, MenuMode};
-use dx::resolve::{BookmarkSource, ResolveError, ResolveQuery, Resolver};
-use dx::stacks::SessionStack;
+use dx::internal::{
+    AppConfig, BookmarkSource, CompletionMode, MenuMode, ResolveError, ResolveQuery, Resolver,
+    SessionStack, select_candidate, source_candidates_with_meta,
+};
 
 mod common;
 
@@ -128,7 +127,7 @@ fn session_menu_limits_count_only_distinct_destinations_on_each_query() {
 #[test]
 #[ignore = "requires the parent session fixture"]
 fn check_menu_limits() {
-    use dx::complete::StackDirection;
+    use dx::internal::StackDirection;
     let Some(root) = fixture_root() else { return };
     let cwd = root.join("match-current");
     let first = root.join("match-projects");
@@ -140,7 +139,7 @@ fn check_menu_limits() {
         CompletionMode::Stack(StackDirection::Forward),
     ] {
         let query = |text, limit| {
-            menu::source_candidates_with_meta(
+            source_candidates_with_meta(
                 &resolver,
                 MenuMode::completion(mode),
                 text,
@@ -214,10 +213,10 @@ fn ambiguous_paths_can_be_selected_from_menu_candidates() {
     ));
     let mode = MenuMode::completion(CompletionMode::Paths);
     let candidates =
-        menu::source_candidates_with_meta(&resolver, mode, Some("p/s"), None, Some(cwd), None);
+        source_candidates_with_meta(&resolver, mode, Some("p/s"), None, Some(cwd), None);
     assert_eq!(candidates.paths, [sample, sandbox.clone()]);
     assert_eq!(
-        complete::select_candidate(&candidates.paths, Some("2")).unwrap(),
+        select_candidate(&candidates.paths, Some("2")).unwrap(),
         sandbox
     );
 }

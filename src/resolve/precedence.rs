@@ -1,7 +1,6 @@
 //! Checks literal paths before abbreviation matching. [`resolve_direct`] can
-//! return a normalised path without checking that it exists. Its parsed query
-//! cannot be constructed outside this crate. Use [`super::Resolver::resolve`]
-//! with a [`super::ResolveQuery`] to resolve a query to an existing directory.
+//! return a normalised path without checking that it exists. [`super::Resolver::resolve`]
+//! checks that the result is an existing directory.
 
 use std::io;
 use std::path::{Path, PathBuf};

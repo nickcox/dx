@@ -30,7 +30,7 @@ fn lookup(shell: &str, token: &str, setup: Setup, status: i32, destination: Opti
     common::write_session(
         &root,
         "lookup",
-        &dx::stacks::SessionStack {
+        &dx::internal::SessionStack {
             cwd: Some(start.clone()),
             ..Default::default()
         },

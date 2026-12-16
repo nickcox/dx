@@ -77,7 +77,7 @@ fn history_only_notifies_watchers_for_real_changes() {
             } else {
                 r#"chmod 600 "$ROOT/restricted""#
             };
-            let mut state = dx::stacks::SessionStack {
+            let mut state = dx::internal::SessionStack {
                 cwd: Some(origin.clone()),
                 undo: vec![dest.clone()],
                 redo: vec![root.join("bad\n")],
@@ -116,7 +116,7 @@ printf '%s:%s' "{status}" "$PWD"
             let (end, events) = if expected == 0 {
                 state.undo().unwrap();
                 assert_eq!(
-                    serde_json::from_slice::<dx::stacks::SessionStack>(&after).unwrap(),
+                    serde_json::from_slice::<dx::internal::SessionStack>(&after).unwrap(),
                     state
                 );
                 (&dest, format!("{}\n", dest.display()))

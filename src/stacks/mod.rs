@@ -34,7 +34,7 @@ pub enum StackError {
 }
 
 impl SessionStack {
-    pub fn validate(&self) -> Result<(), StackError> {
+    fn validate(&self) -> Result<(), StackError> {
         if let Some(cwd) = &self.cwd {
             ensure_absolute(cwd)?;
         }
@@ -103,7 +103,8 @@ impl SessionStack {
         Ok(next)
     }
 
-    pub fn sanitize(&mut self) {
+    #[cfg(test)]
+    fn sanitize(&mut self) {
         if let Some(path) = self.cwd.as_ref()
             && !path.is_absolute()
         {

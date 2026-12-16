@@ -1,7 +1,6 @@
 use std::time::{Duration, Instant};
 
-use dx::config::AppConfig;
-use dx::resolve::{ResolveQuery, Resolver};
+use dx::internal::{AppConfig, ResolveQuery, Resolver};
 
 fn main() {
     let cwd = std::env::current_dir().expect("cwd");

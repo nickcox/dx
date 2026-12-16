@@ -8,7 +8,7 @@
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
-use dx::complete::cwd_relative_label;
+use dx::internal::cwd_relative_label;
 
 fn under_cwd(paths: &[PathBuf], cwd: &Path) -> usize {
     paths

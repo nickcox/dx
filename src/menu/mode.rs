@@ -58,7 +58,7 @@ impl MenuMode {
         Self::Completion(mode)
     }
 
-    pub fn prefers_query_relative_rendering(self) -> bool {
+    pub(crate) fn prefers_query_relative_rendering(self) -> bool {
         matches!(
             self,
             Self::Completion(CompletionMode::Paths) | Self::Path | Self::Directory | Self::File
@@ -69,7 +69,7 @@ impl MenuMode {
     /// exhaustively rather than with a wildcard so a new mode has to choose:
     /// canonicalising costs ~12us per candidate, which the high-volume
     /// filesystem modes cannot absorb.
-    pub fn needs_cwd_filtering(self) -> bool {
+    pub(super) fn needs_cwd_filtering(self) -> bool {
         match self {
             Self::Completion(CompletionMode::Paths) | Self::Path | Self::Directory | Self::File => {
                 false

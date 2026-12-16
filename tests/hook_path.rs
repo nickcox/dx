@@ -80,7 +80,7 @@ fn checked_steps_preserve_spaces_and_commit_only_after_preview() {
     assert_eq!(fs::read(&file).unwrap(), before);
     expect(&["stack", "back", "--target", target], &a);
     let state =
-        || serde_json::from_slice::<dx::stacks::SessionStack>(&fs::read(&file).unwrap()).unwrap();
+        || serde_json::from_slice::<dx::internal::SessionStack>(&fs::read(&file).unwrap()).unwrap();
     assert_eq!(state().redo, [c.as_path(), b.as_path()]);
     expect(&["stack", "forward"], &b);
     assert_eq!(state().cwd.as_ref(), Some(&b));

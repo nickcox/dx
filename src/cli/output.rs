@@ -1,7 +1,7 @@
 use super::CliError;
 use std::io::{self, Write};
 
-// Keep delivery errors separate from the public command error enum.
+// Keep delivery errors separate from the command error enum.
 #[derive(Debug)]
 pub(super) enum Failure {
     Command(CliError),
