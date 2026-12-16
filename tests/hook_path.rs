@@ -47,10 +47,14 @@ fn hook_syntax_errors_and_help_never_emit_a_destination() {
         fs::create_dir(&path).unwrap();
         let out = checked(tmp.path(), &["resolve", "--", flag]);
         assert!(out.status.success(), "{out:?}");
-        assert_eq!(
-            out.stdout,
-            format!("{}\n", common::canonical(&path).display()).as_bytes()
-        );
+        let stdout = std::str::from_utf8(&out.stdout).unwrap();
+        let destination = stdout.strip_suffix('\n').expect("missing final LF");
+        assert!(!destination.contains(['\r', '\n']));
+        let actual = Path::new(destination);
+        assert!(actual.is_absolute());
+        assert!(destination.ends_with(flag));
+        // Windows may report the working directory using short names.
+        assert_eq!(common::canonical(actual), common::canonical(&path));
     }
 }
 
