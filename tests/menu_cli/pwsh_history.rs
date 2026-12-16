@@ -52,6 +52,8 @@ check $b @($a) @()
         "{}",
         String::from_utf8_lossy(&output.stderr)
     );
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(!stderr.contains("9999"), "leaked diagnostic: {stderr}");
     assert_eq!(String::from_utf8_lossy(&output.stdout).trim(), "completed");
 }
 
@@ -183,6 +185,50 @@ foreach ($action in { back },{ forward 1 },{ cdr },{ cd $dest -ErrorAction Silen
     if ($PWD.Path -cne $b -or (bytes) -cne $before) { throw "Reinterpreted path: $action -> $PWD" }
 }
 "#,
+    );
+}
+
+#[test]
+fn up_diagnostics_follow_powershell_redirection() {
+    history_case(
+        r#"
+$before = bytes
+$ErrorActionPreference = 'Stop'
+$PSNativeCommandUseErrorActionPreference = $false
+$message = @(up 9999 2>&1)
+if ($LASTEXITCODE -ne 1 -or $message.Count -ne 1 -or
+    $message[0] -isnot [System.Management.Automation.ErrorRecord] -or
+    $message[0].ToString() -notmatch '9999') { throw "unexpected diagnostic: $message" }
+up 9999 2>$null
+if ($LASTEXITCODE -ne 1 -or $PWD.Path -cne $b -or (bytes) -cne $before) { throw 'suppressed up' }
+"#,
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn jump_failures_honour_native_stop_preference() {
+    history_case(
+        r##"
+if (-not (Get-Variable PSNativeCommandUseErrorActionPreference -ErrorAction SilentlyContinue)) { return }
+$env:PATH = "${root}:$env:PATH"
+$provider = Join-Path $root 'zoxide'
+[IO.File]::WriteAllText($provider, "#!/bin/sh`nexit 1`n")
+chmod +x $provider
+$before = bytes
+$PSNativeCommandUseErrorActionPreference = $true
+$ErrorActionPreference = 'Stop'
+foreach ($action in { up 9999 },{ cdr 'missing-target' },{ z 'missing-target' }) {
+    try {
+        & $action 2>$null
+        throw "expected native failure for $action"
+    } catch {
+        if ($_.Exception.GetType().Name -ne 'NativeCommandExitException' -or
+            $_.Exception.ExitCode -ne 1 -or $LASTEXITCODE -ne 1) { throw }
+    }
+    if ($PWD.Path -cne $b -or (bytes) -cne $before) { throw "changed state: $action" }
+}
+"##,
     );
 }
 

@@ -78,7 +78,44 @@ function __dx_current_path {
     $cwd = $ExecutionContext.SessionState.Path.CurrentFileSystemLocation.ProviderPath
     $result = __dx_invoke_path -CommandArgs $CommandArgs -WorkingDirectory $cwd
     $global:LASTEXITCODE = $result.ExitCode
+    if ($CommandArgs[0] -ne 'resolve' -and $result.PSObject.Properties['Diagnostic']) {
+        if ($CommandArgs[0] -eq 'navigate' -and $result.Diagnostic) {
+            # Native stderr is redirectable but does not itself trigger Stop.
+            Write-Error -Message $result.Diagnostic -ErrorId NativeCommandError -ErrorAction Continue
+        }
+        if ($result.ExitCode -ne 0 -and (Get-Variable PSNativeCommandUseErrorActionPreference -ValueOnly -ErrorAction Ignore)) {
+            if ($CommandArgs[0] -eq 'complete') {
+                __dx_native_failure $result 2>$null
+            } else {
+                __dx_native_failure $result
+            }
+        }
+    }
     return $result.Output
+}
+
+function __dx_native_failure {
+    param($Result)
+
+    $message = "Program dx ended with non-zero exit code: $($Result.ExitCode)."
+    $id = 'ProgramExitedWithNonZeroCode'
+    # PowerShell exposes the exception type but not a public constructor.
+    $exception = $null
+    try {
+        $type = 'System.Management.Automation.NativeCommandExitException' -as [type]
+        if ($type) {
+            $ctor = $type.GetConstructor('Instance,NonPublic,Public', $null,
+                [type[]]@([string],[int],[int],[string],[string]), $null)
+            if ($ctor) {
+                $exception = $ctor.Invoke(@($Result.Program, $Result.ExitCode, $Result.ProcessId, $message, $id))
+            }
+        }
+    } catch {
+        # Hosts can restrict access to non-public members.
+        $exception = $null
+    }
+    if ($exception) { Write-Error -Exception $exception -ErrorId $id }
+    else { Write-Error -Message $message -ErrorId $id }
 }
 
 function __dx_invoke_path {
@@ -94,7 +131,8 @@ function __dx_invoke_path {
     $startInfo.WorkingDirectory = $WorkingDirectory
     $startInfo.UseShellExecute = $false
     $startInfo.RedirectStandardOutput = $true
-    $startInfo.RedirectStandardError = -not ($CommandArgs[0] -eq 'navigate' -and $CommandArgs[1] -eq 'up')
+    $startInfo.RedirectStandardError = $true
+    $startInfo.StandardErrorEncoding = [Text.Encoding]::UTF8
     $startInfo.StandardOutputEncoding = [Text.Encoding]::UTF8
     [void]$startInfo.ArgumentList.Add('--hook-path')
     foreach ($argument in $CommandArgs) {
@@ -104,9 +142,10 @@ function __dx_invoke_path {
     $process = $null
     try {
         $process = [System.Diagnostics.Process]::Start($startInfo)
-        if ($startInfo.RedirectStandardError) { $errors = $process.StandardError.ReadToEndAsync() }
+        $processId = $process.Id
+        $errors = $process.StandardError.ReadToEndAsync()
         $outputText = $process.StandardOutput.ReadToEnd()
-        if ($startInfo.RedirectStandardError) { $errors.Wait() }
+        $diagnostic = $errors.GetAwaiter().GetResult().TrimEnd([char[]]"`r`n")
         $process.WaitForExit()
         $status = $process.ExitCode
     } catch {
@@ -123,7 +162,10 @@ function __dx_invoke_path {
         }
     }
 
-    return [PSCustomObject]@{ Output = $output; ExitCode = $status }
+    return [PSCustomObject]@{
+        Output = $output; ExitCode = $status; Diagnostic = $diagnostic
+        Program = $startInfo.FileName; ProcessId = $processId
+    }
 }
 
 function __dx_jump_target {
