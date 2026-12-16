@@ -206,10 +206,9 @@ retention and migration](configuration.md#session-storage).
 `--target` selects an absolute path in the requested direction. Only stack
 listing and clearing accept `--direction both`, not `dx complete stack`.
 
-One difference is deliberate: **`dx stack --list` reports the raw stack, while
-`dx complete stack` collapses repeat visits**, keeping each directory at its most
-recent position. Selection wants places, so `back 3` means three *places* back
-rather than three entries; inspection wants what is actually stored.
+**`dx stack --list` reports the raw stack, while `dx complete stack` collapses
+repeat visits**, keeping each directory at its most recent position. `back 3`
+counts three distinct directories back rather than three stored entries.
 
 ## dx bookmarks
 
@@ -236,7 +235,7 @@ one object with the same keys:
 you whether you dropped a live bookmark or one that had already gone stale.
 
 `--json` is accepted on either side of the subcommand. Without it, `add` and
-`remove` print the bare absolute path, which is what a shell wants to capture.
+`remove` print the bare absolute path so you can capture it in a shell script.
 
 ## Sessions
 
@@ -244,7 +243,7 @@ Back, forward and recent directories use [the selected session](#dx-stack).
 Hooks preserve an inherited `DX_SESSION`, so nested shells can share history.
 When it is unset, hooks use the shell's process ID.
 
-The two families differ when no session is set, deliberately:
+The two families differ when no session is set:
 
 - `dx stack` fails with a diagnostic, because you asked about a specific
   session's history.
