@@ -215,39 +215,16 @@ fn prefix_directory_candidates(path: &Path) -> Vec<PathBuf> {
 mod tests {
     use std::fs;
 
+    use crate::resolve::bookmarks::resolver_with_bookmark;
     use crate::{config::AppConfig, test_support};
 
     use super::*;
 
-    fn create_resolver_with_roots_and_bookmarks(roots: Vec<PathBuf>) -> Resolver {
-        Resolver::from_config(&AppConfig {
+    fn create_resolver_with_roots(roots: Vec<PathBuf>) -> Resolver {
+        Resolver::without_bookmarks(AppConfig {
             search_roots: roots,
             ..AppConfig::default()
         })
-    }
-
-    /// Writes a bookmark store and points `DX_BOOKMARKS_FILE` at it, returning
-    /// each canonical target in the order given.
-    fn write_bookmarks(
-        process: &mut test_support::ScopedProcess,
-        dir: &Path,
-        entries: &[(&str, &Path)],
-    ) -> Vec<PathBuf> {
-        let mut body = String::from("[bookmarks]\n");
-        let mut targets = Vec::new();
-        for (name, path) in entries {
-            let canonical = fs::canonicalize(path).expect("canonical bookmark target");
-            body.push_str(&format!(
-                "{name} = \"{}\"\n",
-                canonical.display().to_string().replace('\\', "\\\\")
-            ));
-            targets.push(canonical);
-        }
-
-        let store_file = dir.join("bookmarks.toml");
-        fs::write(&store_file, body).expect("write bookmarks file");
-        process.set("DX_BOOKMARKS_FILE", &store_file);
-        targets
     }
 
     /// Completion must offer anywhere `cd` would go, and `cd` follows symlinks.
@@ -267,7 +244,7 @@ mod tests {
         symlink(&real, cwd.join("linked")).expect("create directory symlink");
         symlink(temp.path().join("missing"), cwd.join("broken")).expect("create dangling symlink");
 
-        let resolver = create_resolver_with_roots_and_bookmarks(vec![]);
+        let resolver = create_resolver_with_roots(vec![]);
 
         // Listing the children of `.`, and completing a prefix of the name.
         for query in ["./", "./link"] {
@@ -288,31 +265,29 @@ mod tests {
     #[test]
     fn completion_offers_bookmark_names_by_prefix() {
         let temp = test_support::temp_dir("complete-bookmark-prefix");
-        let mut process = test_support::ScopedProcess::new();
         let cwd = temp.path().join("cwd");
         let target = temp.path().join("acme");
         fs::create_dir_all(&cwd).expect("create cwd");
         fs::create_dir_all(&target).expect("create target");
-        let targets = write_bookmarks(&mut process, temp.path(), &[("work", &target)]);
+        let canonical = fs::canonicalize(&target).expect("canonical bookmark target");
+        let resolver = resolver_with_bookmark(vec![], "work", canonical.clone());
 
-        let resolver = create_resolver_with_roots_and_bookmarks(vec![]);
         let out = resolver.collect_completion_candidates_with_limit_and_cwd("wo", None, Some(&cwd));
 
-        assert_eq!(out.paths, targets);
+        assert_eq!(out.paths, [canonical]);
     }
 
     #[test]
     fn completion_excludes_stale_bookmarks_from_prefix_matches() {
         let temp = test_support::temp_dir("complete-bookmark-stale");
-        let mut process = test_support::ScopedProcess::new();
         let cwd = temp.path().join("cwd");
         let target = temp.path().join("acme");
         fs::create_dir_all(&cwd).expect("create cwd");
         fs::create_dir_all(&target).expect("create target");
-        let _ = write_bookmarks(&mut process, temp.path(), &[("work", &target)]);
+        let canonical = fs::canonicalize(&target).expect("canonical bookmark target");
+        let resolver = resolver_with_bookmark(vec![], "work", canonical);
         fs::remove_dir_all(&target).expect("remove bookmark target");
 
-        let resolver = create_resolver_with_roots_and_bookmarks(vec![]);
         let out = resolver.collect_completion_candidates_with_limit_and_cwd("wo", None, Some(&cwd));
 
         assert!(out.paths.is_empty());
@@ -321,34 +296,32 @@ mod tests {
     #[test]
     fn completion_ranks_bookmarks_after_filesystem_candidates() {
         let temp = test_support::temp_dir("complete-bookmark-rank");
-        let mut process = test_support::ScopedProcess::new();
         let cwd = temp.path().join("cwd");
         let on_disk = cwd.join("workspace");
         let bookmarked = temp.path().join("acme");
         fs::create_dir_all(&on_disk).expect("create on-disk match");
         fs::create_dir_all(&bookmarked).expect("create bookmark target");
-        let targets = write_bookmarks(&mut process, temp.path(), &[("work", &bookmarked)]);
+        let canonical = fs::canonicalize(&bookmarked).expect("canonical bookmark target");
+        let resolver = resolver_with_bookmark(vec![], "work", canonical.clone());
 
-        let resolver = create_resolver_with_roots_and_bookmarks(vec![]);
         let out = resolver.collect_completion_candidates_with_limit_and_cwd("wo", None, Some(&cwd));
 
         // A directory the user can see beats a name only they remember.
         assert_eq!(out.paths.len(), 2);
         assert!(out.paths[0].ends_with("workspace"));
-        assert_eq!(out.paths[1], targets[0]);
+        assert_eq!(out.paths[1], canonical);
     }
 
     #[test]
     fn filesystem_prefix_query_excludes_even_exact_bookmarks() {
         let temp = test_support::temp_dir("complete-bookmark-fs-prefix");
-        let mut process = test_support::ScopedProcess::new();
         let cwd = temp.path().join("cwd");
         let target = temp.path().join("acme");
         fs::create_dir_all(&cwd).expect("create cwd");
         fs::create_dir_all(&target).expect("create target");
-        write_bookmarks(&mut process, temp.path(), &[("work", &target)]);
+        let canonical = fs::canonicalize(&target).expect("canonical bookmark target");
+        let resolver = resolver_with_bookmark(vec![], "work", canonical);
 
-        let resolver = create_resolver_with_roots_and_bookmarks(vec![]);
         let prefix =
             resolver.collect_completion_candidates_with_limit_and_cwd("./wo", None, Some(&cwd));
         assert!(prefix.paths.is_empty());
@@ -361,17 +334,21 @@ mod tests {
     #[test]
     fn root_anchored_query_offers_no_bookmark_candidates() {
         let temp = test_support::temp_dir("complete-bookmark-root-anchored");
-        let mut process = test_support::ScopedProcess::new();
         let cwd = temp.path().join("cwd");
         let target = temp.path().join("acme");
         fs::create_dir_all(&cwd).expect("create cwd");
         fs::create_dir_all(&target).expect("create target");
-        let _ = write_bookmarks(&mut process, temp.path(), &[("work", &target)]);
+        let canonical = fs::canonicalize(&target).expect("canonical bookmark target");
+        let resolver = resolver_with_bookmark(vec![], "work", canonical);
 
-        let resolver = create_resolver_with_roots_and_bookmarks(vec![]);
-        let query = format!("/dx-absent-{}/wo", std::process::id());
-        let out =
-            resolver.collect_completion_candidates_with_limit_and_cwd(&query, None, Some(&cwd));
+        let query = temp.path().join("missing/wo");
+        #[cfg(windows)]
+        let query = query.components().skip(1).collect::<PathBuf>();
+        let out = resolver.collect_completion_candidates_with_limit_and_cwd(
+            query.to_str().unwrap(),
+            None,
+            Some(&cwd),
+        );
 
         assert!(out.paths.is_empty());
     }
@@ -379,14 +356,14 @@ mod tests {
     #[test]
     fn completion_dot_slash_lists_children_when_present() {
         let temp = test_support::temp_dir("complete-dot-slash-children");
-        let mut process = test_support::ScopedProcess::new();
         let child = temp.path().join("alpha");
         fs::create_dir_all(&child).expect("create child");
 
-        let resolver = create_resolver_with_roots_and_bookmarks(vec![]);
-        process.set_current_dir(temp.path());
+        let resolver = create_resolver_with_roots(vec![]);
 
-        let out = resolver.collect_completion_candidates("./");
+        let out = resolver
+            .collect_completion_candidates_with_limit_and_cwd("./", None, Some(temp.path()))
+            .paths;
 
         assert!(out.iter().any(|p| p.ends_with("alpha")));
     }
@@ -394,11 +371,11 @@ mod tests {
     #[test]
     fn completion_dot_slash_empty_dir_returns_empty() {
         let temp = test_support::temp_dir("complete-dot-slash-empty");
-        let mut process = test_support::ScopedProcess::new();
-        let resolver = create_resolver_with_roots_and_bookmarks(vec![]);
+        let resolver = create_resolver_with_roots(vec![]);
 
-        process.set_current_dir(temp.path());
-        let out = resolver.collect_completion_candidates("./");
+        let out = resolver
+            .collect_completion_candidates_with_limit_and_cwd("./", None, Some(temp.path()))
+            .paths;
 
         assert!(out.is_empty());
     }
@@ -406,15 +383,20 @@ mod tests {
     #[test]
     fn completion_leading_slash_empty_filesystem_falls_back_from_filesystem_root() {
         let temp = test_support::temp_dir("complete-leading-slash-root");
-        let _process = test_support::ScopedProcess::new();
         let canonical_temp = fs::canonicalize(temp.path()).expect("canonical temp dir");
         let missing_prefix = format!("dx-miss-{}", std::process::id());
         let target = canonical_temp.join(&missing_prefix).join("project");
         fs::create_dir_all(&target).expect("create fallback target");
 
-        let resolver = create_resolver_with_roots_and_bookmarks(vec![]);
-        let query = format!("{}/{}/pro", canonical_temp.display(), missing_prefix);
-        let out = resolver.collect_completion_candidates(&query);
+        let resolver = create_resolver_with_roots(vec![]);
+        let query = canonical_temp.join(missing_prefix).join("pro");
+        let out = resolver
+            .collect_completion_candidates_with_limit_and_cwd(
+                query.to_str().unwrap(),
+                None,
+                Some(temp.path()),
+            )
+            .paths;
 
         assert!(out.contains(&target));
     }
@@ -422,36 +404,20 @@ mod tests {
     #[test]
     fn completion_dot_slash_excludes_configured_roots() {
         let temp = test_support::temp_dir("complete-dot-slash-fallback");
-        let mut process = test_support::ScopedProcess::new();
         let root = temp.path().join("root");
         let missing_prefix = "no-local-hit";
         let target = root.join(missing_prefix).join("project");
         fs::create_dir_all(&target).expect("create fallback target");
 
-        let resolver = create_resolver_with_roots_and_bookmarks(vec![root]);
-        process.set_current_dir(temp.path());
+        let resolver = create_resolver_with_roots(vec![root]);
 
-        let out = resolver.collect_completion_candidates("./no-local-hit/pro");
-
-        assert!(out.is_empty());
-    }
-
-    #[test]
-    fn completion_tilde_slash_excludes_configured_roots() {
-        let temp = test_support::temp_dir("complete-tilde-slash-fallback");
-        let mut process = test_support::ScopedProcess::new();
-        let home = temp.path().join("home");
-        fs::create_dir_all(&home).expect("create home");
-
-        let root = temp.path().join("root");
-        let missing_prefix = "no-home-hit";
-        let target = root.join(missing_prefix).join("project");
-        fs::create_dir_all(&target).expect("create fallback target");
-
-        process.set("HOME", &home);
-
-        let resolver = create_resolver_with_roots_and_bookmarks(vec![root]);
-        let out = resolver.collect_completion_candidates("~/no-home-hit/pro");
+        let out = resolver
+            .collect_completion_candidates_with_limit_and_cwd(
+                "./no-local-hit/pro",
+                None,
+                Some(temp.path()),
+            )
+            .paths;
 
         assert!(out.is_empty());
     }
@@ -459,11 +425,10 @@ mod tests {
     #[test]
     fn completion_matches_resolution_for_a_local_abbreviation() {
         let temp = test_support::temp_dir("complete-resolve-prefix-parity");
-        let _process = test_support::ScopedProcess::new();
         let target = temp.path().join("source").join("project");
         fs::create_dir_all(&target).expect("create local project");
 
-        let resolver = create_resolver_with_roots_and_bookmarks(vec![]);
+        let resolver = create_resolver_with_roots(vec![]);
         let raw = "./so/pro";
         let resolved = resolver
             .resolve(super::super::ResolveQuery {
@@ -481,7 +446,6 @@ mod tests {
     #[test]
     fn mixed_case_path_order_for_filesystem_prefix_and_filtered_siblings() {
         let temp = test_support::temp_dir("complete-mixed-case-order");
-        let mut process = test_support::ScopedProcess::new();
         let cwd = temp.path().join("work");
         fs::create_dir_all(&cwd).expect("create cwd");
 
@@ -492,11 +456,14 @@ mod tests {
         fs::create_dir_all(&cobalt).expect("create cobalt");
         fs::create_dir_all(&cbravo).expect("create cbravo");
 
-        let resolver = create_resolver_with_roots_and_bookmarks(vec![]);
-        process.set_current_dir(&cwd);
+        let resolver = create_resolver_with_roots(vec![]);
 
-        let siblings = resolver.collect_completion_candidates("../");
-        let filtered = resolver.collect_completion_candidates("../c");
+        let siblings = resolver
+            .collect_completion_candidates_with_limit_and_cwd("../", None, Some(&cwd))
+            .paths;
+        let filtered = resolver
+            .collect_completion_candidates_with_limit_and_cwd("../c", None, Some(&cwd))
+            .paths;
 
         let sibling_names = siblings
             .iter()
@@ -601,7 +568,7 @@ mod tests {
         let temp = test_support::temp_dir("complete-whitespace-prefix");
         let target = temp.path().join(" project ");
         fs::create_dir_all(&target).expect("create target");
-        let resolver = create_resolver_with_roots_and_bookmarks(vec![]);
+        let resolver = create_resolver_with_roots(vec![]);
 
         let out = resolver.collect_completion_candidates_with_limit_and_cwd(
             target.to_str().expect("UTF-8 temp path"),
@@ -639,7 +606,7 @@ mod tests {
         fs::create_dir_all(&available).expect("create available sibling");
         symlink(temp.path().join("missing"), temp.path().join("absent"))
             .expect("create dangling sibling");
-        let resolver = create_resolver_with_roots_and_bookmarks(vec![]);
+        let resolver = create_resolver_with_roots(vec![]);
         let query = format!("{}{}a", temp.path().display(), std::path::MAIN_SEPARATOR);
 
         let out = resolver.collect_completion_candidates_with_limit_and_cwd(
@@ -658,7 +625,7 @@ mod tests {
         let parent = temp.path().join("parent");
         let child = parent.join("child");
         fs::create_dir_all(&child).expect("create child");
-        let resolver = create_resolver_with_roots_and_bookmarks(vec![]);
+        let resolver = create_resolver_with_roots(vec![]);
         let query = format!("{}\\", parent.display());
 
         let out = resolver.collect_completion_candidates_with_limit_and_cwd(

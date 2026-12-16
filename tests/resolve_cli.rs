@@ -1,6 +1,124 @@
 mod common;
 
 use std::fs;
+use std::path::PathBuf;
+
+use dx::config::AppConfig;
+use dx::resolve::{BookmarkSource, ResolveError, ResolveQuery, Resolver};
+
+#[test]
+fn home_paths_take_precedence_over_cwd_and_configured_roots() {
+    let temp = common::temp_dir("home-prefix");
+    let home = temp.path().join("home");
+    let cwd = temp.path().join("cwd");
+    let root = temp.path().join("configured");
+    for base in [&home, &cwd, &root] {
+        fs::create_dir_all(base.join("projects/source")).unwrap();
+        fs::create_dir(base.join("work")).unwrap();
+    }
+    fs::create_dir_all(root.join("no-home-hit/project")).unwrap();
+    let run = |args: &[&str]| {
+        common::dx()
+            .current_dir(&cwd)
+            .env("HOME", &home)
+            .env("USERPROFILE", &home)
+            .env("DX_SEARCH_ROOTS", "../configured")
+            .args(args)
+            .output()
+            .unwrap()
+    };
+    for (args, expected) in [
+        (&["resolve", "~"][..], home.clone()),
+        (&["resolve", "~/work"], home.join("work")),
+        (&["resolve", "~/pr/so"], home.join("projects/source")),
+        (
+            &["complete", "paths", "~/pr/so"],
+            home.join("projects/source"),
+        ),
+    ] {
+        let output = run(args);
+        assert!(output.status.success(), "{output:?}");
+        common::assert_same_path(String::from_utf8(output.stdout).unwrap().trim(), expected);
+    }
+    let output = run(&["complete", "paths", "~/no-home-hit/pro"]);
+    assert!(output.status.success(), "{output:?}");
+    assert!(output.stdout.is_empty());
+}
+
+#[test]
+fn explicit_prefixes_and_missing_home() {
+    let temp = common::temp_dir("explicit-bookmark");
+    let cwd = temp.path().join("cwd");
+    fs::create_dir(&cwd).unwrap();
+    for case in ["existing", "missing"] {
+        let home = temp.path().join(case);
+        if case == "existing" {
+            fs::create_dir(&home).unwrap();
+        }
+        let output = common::command(std::env::current_exe().unwrap())
+            .current_dir(&cwd)
+            .env("HOME", &home)
+            .env("USERPROFILE", &home)
+            .env("DX_TEST_HOME_CASE", case)
+            .args(["--ignored", "--exact", "home_resolver_child", "--nocapture"])
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{output:?}");
+        assert!(String::from_utf8_lossy(&output.stdout).contains(&format!("checked home: {case}")));
+    }
+}
+
+#[test]
+#[ignore = "run by explicit_prefixes_and_missing_home with a fixture home"]
+fn home_resolver_child() {
+    // A real bookmark cannot match a name such as ~/work.
+    #[derive(Debug)]
+    struct AlwaysBookmarked(PathBuf);
+    impl BookmarkSource for AlwaysBookmarked {
+        fn get(&self, _: &str) -> Option<PathBuf> {
+            Some(self.0.clone())
+        }
+        fn prefix_matches(&self, _: &str, _: bool) -> Vec<PathBuf> {
+            vec![self.0.clone()]
+        }
+    }
+    let case = std::env::var("DX_TEST_HOME_CASE").unwrap();
+    let cwd = std::env::current_dir().unwrap();
+    match case.as_str() {
+        "missing" => {
+            let resolver = Resolver::without_bookmarks(AppConfig::default());
+            let err = resolver
+                .resolve(ResolveQuery {
+                    raw: "~/",
+                    cwd: &cwd,
+                })
+                .unwrap_err();
+            assert!(matches!(err, ResolveError::PathNotFound(_)));
+        }
+        "existing" => {
+            let resolver =
+                Resolver::with_bookmarks(AppConfig::default(), AlwaysBookmarked(cwd.clone()));
+            for raw in ["./work", "../work", "~/work"] {
+                assert!(
+                    matches!(
+                        resolver.resolve(ResolveQuery { raw, cwd: &cwd }),
+                        Err(ResolveError::NotFound)
+                    ),
+                    "{raw}"
+                );
+                assert!(
+                    resolver
+                        .collect_completion_candidates_with_limit_and_cwd(raw, None, Some(&cwd))
+                        .paths
+                        .is_empty(),
+                    "{raw}"
+                );
+            }
+        }
+        _ => panic!("unexpected home case"),
+    }
+    println!("checked home: {case}");
+}
 
 #[test]
 fn outputs_single_absolute_path_on_success() {

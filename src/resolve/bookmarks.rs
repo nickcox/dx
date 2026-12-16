@@ -41,6 +41,33 @@ impl BookmarkSource for NoBookmarks {
 }
 
 #[cfg(test)]
+impl BookmarkSource for crate::bookmarks::BookmarkStore {
+    fn get(&self, name: &str) -> Option<PathBuf> {
+        Self::get(self, name)
+    }
+
+    fn prefix_matches(&self, prefix: &str, case_sensitive: bool) -> Vec<PathBuf> {
+        Self::prefix_matches(self, prefix, case_sensitive)
+    }
+}
+
+#[cfg(test)]
+pub(super) fn resolver_with_bookmark(
+    roots: Vec<PathBuf>,
+    name: &str,
+    target: PathBuf,
+) -> super::Resolver {
+    let store = crate::bookmarks::BookmarkStore::from_paths([(name.to_owned(), target)].into());
+    super::Resolver::with_bookmarks(
+        crate::config::AppConfig {
+            search_roots: roots,
+            ..Default::default()
+        },
+        store,
+    )
+}
+
+#[cfg(test)]
 mod tests {
     use super::{BookmarkSource, NoBookmarks};
 

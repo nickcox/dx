@@ -57,6 +57,7 @@ mod tests {
     use std::fs;
     use std::path::PathBuf;
 
+    use crate::resolve::bookmarks::resolver_with_bookmark;
     use crate::{config::AppConfig, resolve::BookmarkSource, test_support};
 
     use super::*;
@@ -91,17 +92,10 @@ mod tests {
         })
     }
 
-    fn create_resolver_with_roots_and_bookmarks(roots: Vec<PathBuf>) -> Resolver {
-        Resolver::from_config(&AppConfig {
-            search_roots: roots,
-            ..AppConfig::default()
-        })
-    }
-
     #[test]
     fn resolves_absolute_existing_path() {
         let temp = test_support::temp_dir("resolve-abs");
-        let resolver = create_resolver_with_roots_and_bookmarks(vec![]);
+        let resolver = create_resolver_with_roots(vec![]);
         let query = ResolveQuery {
             raw: temp.path().to_str().expect("utf8 path"),
             cwd: temp.path(),
@@ -117,7 +111,7 @@ mod tests {
         let child = temp.path().join("src");
         fs::create_dir_all(&child).expect("create dir");
 
-        let resolver = create_resolver_with_roots_and_bookmarks(vec![]);
+        let resolver = create_resolver_with_roots(vec![]);
         let query = ResolveQuery {
             raw: "./src",
             cwd: temp.path(),
@@ -132,7 +126,7 @@ mod tests {
         let temp = test_support::temp_dir("resolve-whitespace");
         let child = temp.path().join("project notes");
         fs::create_dir_all(&child).expect("create dir");
-        let resolver = create_resolver_with_roots_and_bookmarks(vec![]);
+        let resolver = create_resolver_with_roots(vec![]);
         let result = resolver
             .resolve(ResolveQuery {
                 raw: "./project notes",
@@ -152,7 +146,7 @@ mod tests {
         let temp = test_support::temp_dir("resolve-backslash-name");
         let child = temp.path().join(r"project\source");
         fs::create_dir_all(&child).expect("create dir");
-        let resolver = create_resolver_with_roots_and_bookmarks(vec![]);
+        let resolver = create_resolver_with_roots(vec![]);
         let result = resolver
             .resolve(ResolveQuery {
                 raw: r"project\source",
@@ -170,7 +164,7 @@ mod tests {
     #[test]
     fn rejects_drive_relative_queries() {
         let temp = test_support::temp_dir("resolve-drive-relative");
-        let resolver = create_resolver_with_roots_and_bookmarks(vec![]);
+        let resolver = create_resolver_with_roots(vec![]);
         let err = resolver
             .resolve(ResolveQuery {
                 raw: "C:work",
@@ -184,10 +178,13 @@ mod tests {
     #[test]
     fn propagates_non_not_found_direct_filesystem_errors() {
         let temp = test_support::temp_dir("resolve-filesystem-error");
-        let resolver = create_resolver_with_roots_and_bookmarks(vec![]);
+        let file = temp.path().join("file");
+        fs::write(&file, "").unwrap();
+        let query = file.join("child");
+        let resolver = create_resolver_with_roots(vec![]);
         let err = resolver
             .resolve(ResolveQuery {
-                raw: "/dev/null/child",
+                raw: query.to_str().unwrap(),
                 cwd: temp.path(),
             })
             .expect_err("non-directory traversal must fail explicitly");
@@ -197,7 +194,7 @@ mod tests {
     #[test]
     fn errors_on_nonexistent_path() {
         let temp = test_support::temp_dir("resolve-miss");
-        let resolver = create_resolver_with_roots_and_bookmarks(vec![]);
+        let resolver = create_resolver_with_roots(vec![]);
 
         let query = ResolveQuery {
             raw: "./does-not-exist",
@@ -216,10 +213,10 @@ mod tests {
         let target = canonical_temp.join(&missing_prefix).join("project");
         fs::create_dir_all(&target).expect("create fallback target");
 
-        let resolver = create_resolver_with_roots_and_bookmarks(vec![]);
-        let query_string = format!("{}/{}{}", canonical_temp.display(), missing_prefix, "/pro");
+        let resolver = create_resolver_with_roots(vec![]);
+        let query_path = canonical_temp.join(missing_prefix).join("pro");
         let query = ResolveQuery {
-            raw: &query_string,
+            raw: query_path.to_str().unwrap(),
             cwd: temp.path(),
         };
 
@@ -230,15 +227,16 @@ mod tests {
     #[test]
     fn resolve_leading_slash_direct_miss_does_not_use_bookmark_lookup() {
         let temp = test_support::temp_dir("resolve-leading-slash-no-bookmark");
-        let missing_prefix = format!("dx-bookmark-only-{}", std::process::id());
+        let missing = temp.path().join("missing/pro");
+        #[cfg(windows)]
+        let missing = missing.components().skip(1).collect::<PathBuf>();
         let resolver = Resolver::with_bookmarks(
             AppConfig::default(),
-            AlwaysBookmarked(PathBuf::from("/tmp")),
+            AlwaysBookmarked(temp.path().to_owned()),
         );
 
-        let query_string = format!("/{missing_prefix}/pro");
         let query = ResolveQuery {
-            raw: &query_string,
+            raw: missing.to_str().unwrap(),
             cwd: temp.path(),
         };
 
@@ -251,20 +249,16 @@ mod tests {
     #[test]
     fn explicit_prefixes_anchor_abbreviations_for_resolution_and_completion() {
         let temp = test_support::temp_dir("explicit-prefixes");
-        let mut process = test_support::ScopedProcess::new();
         let parent = temp.path().join("parent");
         let cwd = parent.join("cwd");
-        let home = temp.path().join("home");
-        process.set("HOME", &home);
         let root = temp.path().join("configured");
-        for base in [&cwd, &parent, &home, temp.path(), &root] {
+        for base in [&cwd, &parent, temp.path(), &root] {
             fs::create_dir_all(base.join("projects").join("source")).unwrap();
         }
         let resolver = create_resolver_with_roots(vec![root]);
         for (raw, base) in [
             ("./pr/so", cwd.as_path()),
             ("../pr/so", &parent),
-            ("~/pr/so", &home),
             ("../../pr/so", temp.path()),
         ] {
             let expected = base.join("projects").join("source");
@@ -274,53 +268,6 @@ mod tests {
                 resolver.collect_completion_candidates_with_limit_and_cwd(raw, None, Some(&cwd));
             assert_eq!(completed.paths, [expected], "{raw}");
         }
-    }
-
-    #[test]
-    fn explicit_prefixes_never_fall_back_to_bookmarks() {
-        let temp = test_support::temp_dir("explicit-bookmark");
-        let mut process = test_support::ScopedProcess::new();
-        process.set("HOME", temp.path());
-        let cwd = temp.path().join("cwd");
-        fs::create_dir(&cwd).unwrap();
-        let resolver =
-            Resolver::with_bookmarks(AppConfig::default(), AlwaysBookmarked(cwd.clone()));
-        for raw in ["./work", "../work", "~/work"] {
-            assert!(
-                matches!(
-                    resolver.resolve(ResolveQuery { raw, cwd: &cwd }),
-                    Err(ResolveError::NotFound)
-                ),
-                "{raw}"
-            );
-            assert!(
-                resolver
-                    .collect_completion_candidates_with_limit_and_cwd(raw, None, Some(&cwd))
-                    .paths
-                    .is_empty(),
-                "{raw}"
-            );
-        }
-    }
-
-    #[test]
-    fn resolve_prefixed_empty_fallback_query_preserves_path_not_found() {
-        let temp = test_support::temp_dir("resolve-empty-prefixed-fallback");
-        let mut process = test_support::ScopedProcess::new();
-        let missing_home = temp.path().join("missing-home");
-
-        process.set("HOME", &missing_home);
-
-        let resolver = create_resolver_with_roots_and_bookmarks(vec![]);
-        let query = ResolveQuery {
-            raw: "~/",
-            cwd: temp.path(),
-        };
-
-        let err = resolver
-            .resolve(query)
-            .expect_err("missing home directory should keep path-not-found");
-        assert!(matches!(err, ResolveError::PathNotFound(_)));
     }
 
     #[test]
@@ -503,20 +450,11 @@ mod tests {
     #[test]
     fn bookmark_resolves_when_no_filesystem_match_exists() {
         let temp = test_support::temp_dir("resolve-bookmark");
-        let mut process = test_support::ScopedProcess::new();
-        let bookmarks_file = temp.path().join("bookmarks.toml");
         let bookmark_target = temp.path().join("target");
         fs::create_dir_all(&bookmark_target).expect("create bookmark target");
 
         let canonical_target = fs::canonicalize(&bookmark_target).expect("canonical target");
-        let toml = format!(
-            "[bookmarks]\nproj = \"{}\"\n",
-            canonical_target.display().to_string().replace('\\', "\\\\")
-        );
-        fs::write(&bookmarks_file, toml).expect("write bookmarks file");
-        process.set("DX_BOOKMARKS_FILE", &bookmarks_file);
-
-        let resolver = create_resolver_with_roots_and_bookmarks(vec![]);
+        let resolver = resolver_with_bookmark(vec![], "proj", canonical_target.clone());
         let query = ResolveQuery {
             raw: "proj",
             cwd: temp.path(),
@@ -529,8 +467,6 @@ mod tests {
     #[test]
     fn fallback_root_takes_precedence_over_bookmark() {
         let temp = test_support::temp_dir("resolve-fallback-over-bookmark");
-        let mut process = test_support::ScopedProcess::new();
-        let bookmarks_file = temp.path().join("bookmarks.toml");
 
         let fallback_root = temp.path().join("root");
         let fallback_match = fallback_root.join("proj");
@@ -539,17 +475,7 @@ mod tests {
         let bookmark_target = temp.path().join("bookmark-target");
         fs::create_dir_all(&bookmark_target).expect("create bookmark target");
         let canonical_bookmark = fs::canonicalize(&bookmark_target).expect("canonical bookmark");
-        let toml = format!(
-            "[bookmarks]\nproj = \"{}\"\n",
-            canonical_bookmark
-                .display()
-                .to_string()
-                .replace('\\', "\\\\")
-        );
-        fs::write(&bookmarks_file, toml).expect("write bookmarks file");
-        process.set("DX_BOOKMARKS_FILE", &bookmarks_file);
-
-        let resolver = create_resolver_with_roots_and_bookmarks(vec![fallback_root]);
+        let resolver = resolver_with_bookmark(vec![fallback_root], "proj", canonical_bookmark);
         let query = ResolveQuery {
             raw: "proj",
             cwd: temp.path(),
@@ -562,18 +488,9 @@ mod tests {
     #[test]
     fn stale_bookmark_returns_no_match_and_resolution_fails() {
         let temp = test_support::temp_dir("resolve-stale-bookmark");
-        let mut process = test_support::ScopedProcess::new();
-        let bookmarks_file = temp.path().join("bookmarks.toml");
         let missing_target = temp.path().join("missing-target");
 
-        let toml = format!(
-            "[bookmarks]\nproj = \"{}\"\n",
-            missing_target.display().to_string().replace('\\', "\\\\")
-        );
-        fs::write(&bookmarks_file, toml).expect("write bookmarks file");
-        process.set("DX_BOOKMARKS_FILE", &bookmarks_file);
-
-        let resolver = create_resolver_with_roots_and_bookmarks(vec![]);
+        let resolver = resolver_with_bookmark(vec![], "proj", missing_target);
         let query = ResolveQuery {
             raw: "proj",
             cwd: temp.path(),
@@ -588,20 +505,11 @@ mod tests {
     #[test]
     fn resolve_still_requires_an_exact_bookmark_name() {
         let temp = test_support::temp_dir("resolve-bookmark-exact-only");
-        let mut process = test_support::ScopedProcess::new();
         let target = temp.path().join("acme");
         fs::create_dir_all(&target).expect("create target");
         let canonical = fs::canonicalize(&target).expect("canonical target");
 
-        let bookmarks_file = temp.path().join("bookmarks.toml");
-        let toml = format!(
-            "[bookmarks]\nwork = \"{}\"\n",
-            canonical.display().to_string().replace('\\', "\\\\")
-        );
-        fs::write(&bookmarks_file, toml).expect("write bookmarks file");
-        process.set("DX_BOOKMARKS_FILE", &bookmarks_file);
-
-        let resolver = create_resolver_with_roots_and_bookmarks(vec![]);
+        let resolver = resolver_with_bookmark(vec![], "work", canonical.clone());
 
         // Completion prefix-matches bookmark names; resolution deliberately does
         // not, so `cd wo` cannot silently land somewhere the user did not name.

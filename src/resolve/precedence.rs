@@ -66,11 +66,13 @@ mod tests {
 
     #[test]
     fn resolves_absolute_paths() {
-        let cwd = PathBuf::from("/");
-        let result = resolve_direct(&cwd, PathQuery::new("/tmp/../tmp"))
+        let temp = test_support::temp_dir("precedence-absolute");
+        let cwd = temp.path().join("cwd");
+        let query = temp.path().join("work").join("..").join("work");
+        let result = resolve_direct(&cwd, PathQuery::new(query.to_str().unwrap()))
             .expect("resolve")
             .expect("result");
-        assert_eq!(result, PathBuf::from("/tmp"));
+        assert_eq!(result, temp.path().join("work"));
     }
 
     #[test]
@@ -95,21 +97,5 @@ mod tests {
             .expect("resolve")
             .expect("result");
         assert_eq!(result, cwd.join("src"));
-    }
-
-    #[test]
-    fn resolves_home_paths() {
-        let mut process = test_support::ScopedProcess::new();
-        process.set("HOME", "/tmp/home-test");
-
-        let resolved_home = resolve_direct(Path::new("/"), PathQuery::new("~"))
-            .expect("resolve")
-            .expect("home result");
-        assert_eq!(resolved_home, PathBuf::from("/tmp/home-test"));
-
-        let resolved_child = resolve_direct(Path::new("/"), PathQuery::new("~/work"))
-            .expect("resolve")
-            .expect("child result");
-        assert_eq!(resolved_child, PathBuf::from("/tmp/home-test/work"));
     }
 }
