@@ -4,8 +4,8 @@
 `dx --help` works in a new shell, then add **one** of the examples for your
 shell to its startup file. Start a fresh shell to test it.
 
-After an upgrade, regenerate any saved hook files or start a new shell if your profile
-runs `dx init` directly.
+After an upgrade, regenerate any saved hook files with `dx init` and start
+a fresh shell. If your profile runs `dx init` directly, just start a fresh shell.
 
 ## Initialization Options
 
@@ -17,9 +17,10 @@ runs `dx init` directly.
 | `--command-not-found` | Try path-like unknown commands in Fish or PowerShell |
 
 Choose at most one menu flag. In Fish and PowerShell you can add
-`--command-not-found` with or without a menu. Bash and Zsh
-warn and ignore that flag. v0.13.0 generated handlers, but changes in the
-handler's subshell do not change the parent shell's directory.
+`--command-not-found` with or without a menu. For Bash and Zsh, `dx init`
+warns and ignores that flag, leaving existing handlers unchanged. Use `cd`
+explicitly because a handler running in a subshell cannot change the parent
+shell's directory.
 
 ## Bash
 
@@ -212,8 +213,9 @@ removing the binary requires deleting bookmarks, settings or history.
 If you also want to remove data, first identify your own files using the
 [Configuration Reference](./configuration.md) and back up anything you need.
 Check overrides before acting. Never delete a shared temporary directory.
-v0.14.0 does not migrate or remove the old v0.13.0 fallback history
-when switching to [private session storage](configuration.md#xdg_runtime_dir).
+Stop all writers before removing history. Check both the
+[session storage location](configuration.md#xdg_runtime_dir) and the shared
+temporary `dx-sessions` directory, where old paths may still be visible to others.
 
 ## Related Guides
 

@@ -1,9 +1,5 @@
 # Scripting
 
-For v0.13.0, see the
-[tagged guides](https://github.com/nickcox/dx/tree/v0.13.0/docs) and the
-[session option warning](#dx-stack) before writing history.
-
 Check the exit status and read stdout according to the command and output mode.
 For `dx resolve`, only `--list` and `--json` report ambiguity on stdout.
 Plain mode reports it on stderr.
@@ -44,10 +40,9 @@ separate error. It and all other resolution errors go to stderr even with
 
 ## Output Streams
 
-Keep stderr separate when capturing stdout. In v0.14.0,
+Keep stderr separate when capturing stdout.
 `dx init bash --command-not-found` and `dx init zsh --command-not-found`
 print a script on stdout and warn on stderr that the flag is ignored.
-v0.13.0 generated command lookup handlers for both shells.
 `dx menu` can write debug traces to stderr alongside an action on stdout.
 
 For `dx resolve`, use the table below rather than testing whether stderr is
@@ -178,15 +173,13 @@ are no candidates, the index is out of range, or nothing matches.
 
 Inspects and edits the current session's directory history.
 
-**For compatibility with v0.13.0, put `--session ID` once, after `push`,
-`back` or `forward`**, as in `dx stack back --session abc --preview`.
-v0.13.0 ignores the parent option for these steps and can change the history
-named by `DX_SESSION` instead. For listing and clearing, use the parent
-option, as in `dx stack --session abc --list`.
+A non-blank `--session ID` overrides `DX_SESSION`. Blank IDs are ignored.
+Put `--session ID` before or after `push`, `back` or `forward`. For example,
+`dx stack --session abc back --preview` and `dx stack back --session abc --preview`
+both preview the same move. To list or clear history, use `dx stack --session abc --list`
+or `dx stack --session abc --clear`.
 
-In v0.14.0 a non-blank `--session ID` overrides `DX_SESSION`.
-Blank IDs are ignored. You can put `--session ID` before or after `push`, `back` or `forward`,
-including when using `--preview`. If the two positions specify different
+If the two positions specify different
 non-blank IDs, `dx stack` writes a diagnostic to stderr and exits with status
 `1` without accessing either session.
 
@@ -201,7 +194,7 @@ dx stack [--session ID] forward [--target PATH] [--preview] [--session ID]
 `--list --json` emits the same array shape as `dx complete`, byte for byte.
 `--preview` prints where the move would land without performing it.
 `--clear` retains the current path and can create a file. See [history
-retention and migration](configuration.md#session-storage).
+storage and retention](configuration.md#session-storage).
 
 `--target` selects an absolute path in the requested direction. Only stack
 listing and clearing accept `--direction both`, not `dx complete stack`.

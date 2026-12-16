@@ -1,8 +1,5 @@
 # Configuration Reference
 
-If upgrading from v0.13.0,
-see the [migration notes](../CHANGELOG.md#upgrade-from-v0130) before changing history storage.
-
 ## Precedence
 
 When multiple sources configure the same behaviour, precedence is:
@@ -137,7 +134,7 @@ place while using the store. Removing hooks does not remove saved data.
 Session identifier used by back/forward stacks and recent directories. Generated
 shell hooks set it to the shell process ID when it is not already present.
 A child shell that inherits the ID shares the history. For explicit IDs, see
-[session selection across versions](scripting.md#dx-stack).
+[session selection](scripting.md#dx-stack).
 
 ### `XDG_RUNTIME_DIR`
 
@@ -149,8 +146,7 @@ not `/tmp`. Existing `0755` session directories and `0644` files are accepted
 if owned by the user. `dx` rejects paths containing `..` and unsafe links.
 It does not change existing permissions.
 
-If `XDG_RUNTIME_DIR` is unset or not absolute, v0.14.0 uses
-these locations instead of the v0.13.0 temporary `dx-sessions` directory:
+If `XDG_RUNTIME_DIR` is unset or not absolute, `dx` uses these locations:
 
 - Unix: `dx-sessions-<effective UID>` under the system temporary directory
   (usually `$TMPDIR` or `/tmp`). The directory must belong to the effective
@@ -161,10 +157,10 @@ these locations instead of the v0.13.0 temporary `dx-sessions` directory:
 
 If the location is unsafe, stack commands fail and history completion returns
 no candidates. `dx` does not repair permissions or switch to a shared store.
-Upgrading starts fresh history for fallback users. `dx` does not read, migrate
-or delete the old `dx-sessions` fallback in the temporary directory. That data
-may still be readable by others. Windows history can now survive temporary
-file cleanup; the usual seven-day stale session cleanup still applies.
+Changing storage locations does not move history. `dx` does not read, move
+or delete old history in the shared temporary `dx-sessions` directory.
+Other users may still be able to read those paths. On Windows, history under
+`LOCALAPPDATA` can survive temporary file cleanup.
 
 Most users should let generated hooks manage session identity.
 
@@ -175,8 +171,8 @@ seven days ago. Cleanup skips busy sessions and the session being updated.
 A marker normally limits scans to once an hour.
 Reads and previews do not run cleanup.
 
-Existing session JSON needs no conversion. Upgrade all writers together and
-leave `.session-*.lock` files in place. A writer waits up to two seconds for
+Upgrade all writers together and leave `.session-*.lock` files in place.
+A writer waits up to two seconds for
 a busy lock. See [session locking and limitations](specs/session-stacks.md#file-replacement).
 
 Closing a shell does not delete its history. Reusing an ID can recover old

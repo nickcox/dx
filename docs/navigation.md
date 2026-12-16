@@ -20,8 +20,7 @@ tries its shortening rules and configured search roots.
 Use `./`, `../` or `~/` to restrict both resolution and completion to the
 current, parent or home directory. For example, `../pr/so` can match
 `../projects/source`. These prefixes exclude other search roots and bookmarks.
-Do not rely on that restriction in v0.13.0: `./pr/dx` can still find a
-configured external root in both resolution and completion.
+Use `pr/dx` instead of `./pr/dx` to include configured search roots.
 
 ### One segment, one level
 
@@ -154,7 +153,7 @@ The hook tries to record successful changes under `DX_SESSION`. Shells that
 inherit the same ID share history. Recording can fail silently even when the
 move succeeds. Check `dx stack --list` for errors and a non-zero exit status;
 see [Session Storage](./configuration.md#session-storage) and the
-[upgrade notes](../CHANGELOG.md#upgrade-from-v0130) if entries seem to be missing.
+[changelog](../CHANGELOG.md) if entries seem to be missing after an upgrade.
 
 ```text
 back

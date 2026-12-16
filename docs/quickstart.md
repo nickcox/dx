@@ -1,8 +1,7 @@
 # Quickstart
 
-Read the [v0.14.0 upgrade notes](../CHANGELOG.md#upgrade-from-v0130)
-before upgrading and restart with freshly
-generated hooks.
+Before upgrading, read the [changelog](../CHANGELOG.md). After upgrading,
+regenerate any saved hooks with `dx init` and start a fresh shell.
 
 ## 1. Install dx
 
@@ -162,8 +161,9 @@ wrappers. See [Shell Setup](./shell-setup.md#loading-alongside-other-cd-wrappers
 
 In Fish or PowerShell, `--command-not-found` lets you type `pr/dx` at the
 practice root. It replaces an existing handler. Fish reports status 127 even
-after a successful jump. Use explicit `cd` in scripts. Unlike v0.13.0,
-v0.14.0 ignores the flag in Bash and Zsh. See [Command-not-found integration](./shell-setup.md#command-not-found-integration).
+after a successful jump. Use explicit `cd` in scripts. In Bash and Zsh,
+`dx init` warns and ignores the flag. See
+[Command-not-found integration](./shell-setup.md#command-not-found-integration).
 
 ## 9. Optional interactive menu
 

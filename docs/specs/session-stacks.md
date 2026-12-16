@@ -1,20 +1,14 @@
 # Session history
 
-How `dx stack` records visits in v0.14.0. See the
-[upgrade notes](../../CHANGELOG.md#upgrade-from-v0130) for differences from v0.13.0.
-
 ## Storage directory
 
-Stack writes create `dx-sessions` under an absolute `XDG_RUNTIME_DIR`. Otherwise they use `dx-sessions-<effective UID>` in the Unix temporary directory or `dx-sessions-local` under `LOCALAPPDATA` on Windows. Listing, completion and previews do not create files or directories. See [storage requirements and upgrade behaviour](../configuration.md#xdg_runtime_dir).
+Stack writes create `dx-sessions` under an absolute `XDG_RUNTIME_DIR`. Otherwise they use `dx-sessions-<effective UID>` in the Unix temporary directory or `dx-sessions-local` under `LOCALAPPDATA` on Windows. Listing, completion and previews do not create files or directories. See [storage requirements](../configuration.md#xdg_runtime_dir).
 
 ## Session identity
 
-For scripts that also run on v0.13.0, use `dx stack push --session 123 /src`
-and put the option once after `back` or `forward` too. v0.13.0 ignores
-an ID before these subcommands and can use `DX_SESSION` instead. For listing
-and clearing, use `dx stack --session 123 --list` or `dx stack --session 123 --clear`.
+`dx stack --session 123 push /src` and `dx stack push /src --session 123` both use `123.json`. The same rule applies to `back` and `forward`, including `--preview`. For listing and clearing, use `dx stack --session 123 --list` or `dx stack --session 123 --clear`.
 
-In v0.14.0, `dx stack --session 123 push /src` and `dx stack push /src --session 123` both use `123.json`. The same rule applies to `back` and `forward`, including `--preview`. A non-blank explicit ID takes priority over `DX_SESSION`. If both positions specify different non-blank IDs, the command fails before accessing either file. Use ASCII letters, digits, hyphens and underscores. Stack commands fail without an ID rather than guessing the parent process.
+A non-blank explicit ID takes priority over `DX_SESSION`. If both positions specify different non-blank IDs, the command fails before accessing either file. Use ASCII letters, digits, hyphens and underscores. Stack commands fail without an ID rather than guessing the parent process.
 
 ## Session data
 
@@ -46,7 +40,7 @@ Write JSON to a temporary file alongside the session file and rename it over the
 
 Push, clear, back and forward lock before reading and release after replacement or failure. A writer tries immediately, then retries a busy lock every 10 ms. It checks the two-second deadline before each retry, including after a pause. A timeout fails the command without saving the change. Shell hooks may silently miss that visit. In one local macOS debug build, 50 uncontended pushes after warm-up took a median of 5.1 ms per command including process startup. This is not a latency guarantee.
 
-Session IDs share 256 possible `.session-xx.lock` files. Different IDs can wait on the same lock but keep separate histories where the filesystem distinguishes their names. Locks require a filesystem that supports local locking and atomic replacement. Existing JSON needs no migration. Upgrade all writers together: older binaries and manual edits ignore the locks. Leave lock files in place, even after a crash. The OS releases the lock when the process exits.
+Session IDs share 256 possible `.session-xx.lock` files. Different IDs can wait on the same lock but keep separate histories where the filesystem distinguishes their names. Locks require a filesystem that supports local locking and atomic replacement. Upgrade all writers together. A writer that ignores the locks can overwrite concurrent changes. Stop writers before editing files manually. Leave lock files in place, even after a crash. The OS releases the lock when the process exits.
 
 Reads do not wait for writers. Preview and apply are separate commands. No lock covers the shell changing directory. Apply checks that the target is still reachable, not that the history is identical to the preview.
 

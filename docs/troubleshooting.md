@@ -27,8 +27,8 @@ From a directory containing a unique `projects/dx` match, compare
 starting directory, search roots and any configuration error first.
 
 If the CLI finds the right path but `cd` does not, inspect the definition
-above. A function named `cd` is not necessarily the dx wrapper. In v0.14.0
-the Bash, Zsh and Fish definitions use `dx --hook-path resolve`.
+above. A function named `cd` is not necessarily the dx wrapper.
+The Bash, Zsh and Fish definitions use `dx --hook-path resolve`.
 PowerShell's `cd` should point to `Set-DxLocation`.
 
 Native directory matches can take precedence. Fish can also call a saved
@@ -125,8 +125,9 @@ exit is not an empty stack. A directory change can succeed even if the hook
 silently failed to record it.
 
 - Check [session directory ownership and permissions](./configuration.md#xdg_runtime_dir).
-  v0.14.0 uses new fallback locations. It does not migrate or remove
-  old v0.13.0 fallback history. Upgrade all writers together.
+  `dx` does not import or delete old history from the shared temporary
+  `dx-sessions` directory. Other users may still be able to read it.
+- Upgrade all writers together so they use the same [session locks](./specs/session-stacks.md#file-replacement).
 - If the error identifies [corrupt session JSON](./specs/session-stacks.md#session-data),
   stop shells writing to that session and move only the affected JSON file
   aside for recovery. Leave lock files in place. `dx stack --clear` also

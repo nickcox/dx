@@ -6,7 +6,7 @@ jump there with `cd pr/dx`, use directory history and complete paths.
 Try the [Quickstart](./docs/quickstart.md) or see [Scripting](./docs/scripting.md)
 for output formats and exit codes.
 
-Read the [v0.14.0 upgrade notes](./CHANGELOG.md#upgrade-from-v0130) before upgrading,
+Read the [changelog](./CHANGELOG.md) before upgrading,
 particularly if you share history or script `dx stack`.
 
 <p align="center">
