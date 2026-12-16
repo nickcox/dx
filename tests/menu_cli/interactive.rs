@@ -85,6 +85,26 @@ fn menu_stderr_is_silent_on_noop() {
 
 #[cfg(unix)]
 #[test]
+fn menu_relative_roots_use_explicit_cwd_for_the_edit() {
+    let process = common::temp_dir("relative-menu");
+    let cwd = process.path().join("menu");
+    fs::create_dir_all(process.path().join("roots/example-process")).unwrap();
+    fs::create_dir_all(cwd.join("roots/example-menu")).unwrap();
+    let output = dx()
+        .current_dir(process.path())
+        .env("DX_SEARCH_ROOTS", "roots:.:./")
+        .args(["menu", "--buffer", "cd exa", "--cursor", "6", "--cwd"])
+        .arg(&cwd)
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{output:?}");
+    let edit: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(edit["action"], "replace");
+    assert_eq!(edit["value"], "roots/example-menu/");
+}
+
+#[cfg(unix)]
+#[test]
 fn menu_paths_mode_honors_explicit_cwd() {
     let process_cwd = common::temp_dir("process-cwd-empty");
     let explicit_cwd = common::temp_dir("explicit-cwd-with-child");

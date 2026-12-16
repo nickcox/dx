@@ -41,12 +41,8 @@ impl Resolver {
         }
         let query = PathQuery::new(raw_query);
 
-        let effective_cwd = match cwd {
-            Some(path) => path.to_path_buf(),
-            None => match std::env::current_dir() {
-                Ok(value) => value,
-                Err(_) => return CompletionCandidates::empty(),
-            },
+        let Ok(effective_cwd) = super::absolute_cwd(cwd) else {
+            return CompletionCandidates::empty();
         };
 
         let mut output = Vec::new();

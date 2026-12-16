@@ -42,6 +42,8 @@ An explicit prefix limits abbreviation matching to the directory it names: `./` 
 
 ## Implicit current directory
 
+Resolution and path completion make relative configured roots absolute using the query's working directory before comparing or searching them. Canonicalisation only identifies duplicates. Results use the first root's spelling, including symlinks. Menu edits can shorten absolute candidates relative to `--cwd`.
+
 For plain queries, search includes the current directory even without configured roots. It compares canonical paths where possible, otherwise normalised paths, before adding a root. It compares native paths, so distinct non-UTF-8 names remain separate even when they display identically.
 
 ## Which match wins

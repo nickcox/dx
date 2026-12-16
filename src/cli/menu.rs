@@ -330,11 +330,10 @@ pub fn run_menu(
         )
     });
 
-    let cwd = cmd
-        .cwd
-        .clone()
-        .or_else(|| std::env::current_dir().ok())
-        .unwrap_or_else(|| std::path::PathBuf::from("/"));
+    let Ok(cwd) = crate::resolve::absolute_cwd(cmd.cwd.as_deref()) else {
+        println!("{}", MenuAction::noop().to_json());
+        return Ok(());
+    };
 
     let menu_limit = settings.max_results;
 

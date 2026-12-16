@@ -103,6 +103,22 @@ impl Resolver {
     }
 }
 
+pub(crate) fn absolute_cwd(path: Option<&Path>) -> Result<PathBuf, ResolveError> {
+    if let Some(path) = path.filter(|p| p.is_absolute()) {
+        return Ok(path.to_path_buf());
+    }
+    let mut cwd = std::env::current_dir().map_err(|source| ResolveError::Filesystem {
+        path: PathBuf::from("."),
+        source,
+    })?;
+    let Some(path) = path else { return Ok(cwd) };
+    cwd.push(path);
+    if !cwd.is_absolute() {
+        return Err(ResolveError::DriveRelativePath(path.display().to_string()));
+    }
+    Ok(cwd)
+}
+
 pub(super) fn normalized_root_key(path: &Path) -> PathBuf {
     std::fs::canonicalize(path).unwrap_or_else(|_| traversal::normalize_path(path))
 }
@@ -112,9 +128,10 @@ pub(super) fn build_effective_roots(cwd: &Path, configured_roots: &[PathBuf]) ->
     let mut roots = Vec::new();
 
     for root in configured_roots {
-        let key = normalized_root_key(root);
-        if seen.insert(key) {
-            roots.push(root.clone());
+        let root = cwd.join(root);
+        // Windows drive-relative paths remain relative after joining.
+        if root.is_absolute() && seen.insert(normalized_root_key(&root)) {
+            roots.push(root);
         }
     }
 

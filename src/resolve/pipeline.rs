@@ -7,14 +7,15 @@ use super::{
 
 impl Resolver {
     pub fn resolve(&self, query: ResolveQuery<'_>) -> Result<ResolveResult, ResolveError> {
-        let prepared = prepare_search_query(query.cwd, &self.search_roots, query.raw)?;
+        let cwd = super::absolute_cwd(Some(query.cwd))?;
+        let prepared = prepare_search_query(&cwd, &self.search_roots, query.raw)?;
 
         if let Some(path) = prepared.direct_dir {
             return Ok(ResolveResult { path });
         }
 
         if prepared.is_plain
-            && let Some(path) = traversal::resolve_step_up(query.cwd, &prepared.effective_query)
+            && let Some(path) = traversal::resolve_step_up(&cwd, &prepared.effective_query)
         {
             return Ok(ResolveResult { path });
         }
@@ -578,6 +579,45 @@ mod tests {
             })
             .expect("an exact bookmark name resolves");
         assert_eq!(result.path, canonical);
+    }
+
+    #[test]
+    fn relative_roots_deduplicate_against_query_cwd() {
+        let cwd = test_support::temp_dir("relative-root-keys");
+        let root = cwd.path().join("roots");
+        fs::create_dir(&root).unwrap();
+        let roots = super::super::build_effective_roots(
+            cwd.path(),
+            &["roots".into(), root.clone(), ".".into(), "./".into()],
+        );
+        assert_eq!(roots, [root, cwd.path().to_path_buf()]);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn relative_symlink_root_keeps_first_spelling() {
+        let temp = test_support::temp_dir("relative-link");
+        let cwd = temp.path();
+        fs::create_dir_all(cwd.join("real/example")).unwrap();
+        std::os::unix::fs::symlink("real", cwd.join("alias")).unwrap();
+        let resolver = create_resolver_with_roots(vec!["alias".into(), "real".into()]);
+        let result = resolver.resolve(ResolveQuery { cwd, raw: "exa" }).unwrap();
+        assert_eq!(result.path, cwd.join("alias/example"));
+        let candidates =
+            resolver.collect_completion_candidates_with_limit_and_cwd("exa", None, Some(cwd));
+        assert_eq!(candidates.paths, [result.path]);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn drive_relative_roots_are_not_searched() {
+        let cwd = std::path::Path::new(r"C:\work");
+        let roots =
+            super::super::build_effective_roots(cwd, &[r"D:roots".into(), r"\shared".into()]);
+        assert_eq!(
+            roots,
+            [std::path::PathBuf::from(r"C:\shared"), cwd.to_path_buf()]
+        );
     }
 
     #[test]

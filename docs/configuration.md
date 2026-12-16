@@ -56,6 +56,13 @@ pwsh_key = "Tab"
 The current working directory is appended unless it duplicates a configured
 root. Matches collected across all effective roots must still be unambiguous.
 
+Relative roots in either `search_roots` or `DX_SEARCH_ROOTS` are relative to the
+query's working directory, not the config file. This defaults to the process
+working directory. A relative `menu --cwd` starts there too. For example, with
+`DX_SEARCH_ROOTS=roots`, `menu --cwd /work` searches `/work/roots` and `/work`.
+On Windows, `\roots` uses the query's drive or share. Drive-relative roots such
+as `C:roots` are ignored.
+
 `resolve.case_sensitive` defaults to `true`.
 
 Each `[menu]` key has an equivalent environment variable, documented under

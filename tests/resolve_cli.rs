@@ -54,6 +54,36 @@ fn explicit_missing_config_stops_resolver_commands() {
 }
 
 #[test]
+fn relative_roots_return_absolute_paths_from_file_and_env() {
+    let cwd = common::temp_dir("relative-roots");
+    let child = cwd.path().join("roots/example-process");
+    fs::create_dir_all(&child).unwrap();
+    let config = cwd.path().join("config.toml");
+    fs::write(&config, "search_roots = ['roots', '.', './']").unwrap();
+    for from_env in [false, true] {
+        for args in [&["resolve", "exa"][..], &["complete", "paths", "exa"]] {
+            let mut cmd = common::dx();
+            if from_env {
+                cmd.env(
+                    "DX_SEARCH_ROOTS",
+                    std::env::join_paths(["roots", ".", "./"]).unwrap(),
+                );
+            } else {
+                cmd.env("DX_CONFIG", &config);
+            }
+            let output = cmd.current_dir(cwd.path()).args(args).output().unwrap();
+            assert!(output.status.success(), "{output:?}");
+            let stdout = String::from_utf8(output.stdout).unwrap();
+            assert!(
+                std::path::Path::new(stdout.trim()).is_absolute(),
+                "{stdout}"
+            );
+            common::assert_same_path(stdout.trim(), &child);
+        }
+    }
+}
+
+#[test]
 fn list_mode_returns_candidates_for_ambiguity() {
     let cwd = common::temp_dir("cli-list");
     let root = cwd.path().join("root");
