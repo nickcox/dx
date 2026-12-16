@@ -47,14 +47,14 @@ pub(super) fn render_grid_items(
         }
 
         let mut spans: Vec<Span> = Vec::new();
-        for col in 0..columns {
+        for (col, &width) in metrics.column_widths.iter().take(columns).enumerate() {
             let idx = row * columns + col;
             if idx >= n {
                 break;
             }
-            let content_width = metrics.column_widths[col].saturating_sub(2).max(1);
+            let content_width = width.saturating_sub(2).max(1);
             let trunc = truncate_for_cell(&labels[idx], content_width);
-            let text = pad_to_width(&trunc, metrics.column_widths[col]);
+            let text = pad_to_width(&trunc, width);
             let span = candidate_span(text, &completion.paths[idx], idx == selected, ls_colors);
             spans.push(span);
         }

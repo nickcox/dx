@@ -105,6 +105,16 @@ integration, and verification steps.
 - [Behaviour reference](./docs/specs/README.md)
 - [Troubleshooting](./docs/troubleshooting.md)
 
+## Developer verification
+
+On macOS or Linux, put stable Rust (including Cargo, rustfmt and Clippy), Bash, Zsh, Fish and PowerShell (`pwsh`) on `PATH`. From the repository root, run this in PowerShell or a Unix shell:
+
+```sh
+bash scripts/verify.sh
+```
+
+This runs the same formatting, Clippy, Rust test, build and four Unix shell smoke checks as CI. It stops on the first failure, including a missing shell. CI also tests on Windows, checks the Nix flake and packages, and lints and parses the generated hooks and checked-in goldens.
+
 ## License
 
 [MIT](./LICENSE)
