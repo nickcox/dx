@@ -302,8 +302,9 @@ picks up where you left off. To remove that too:
 
 - Bookmarks: the file named by `DX_BOOKMARKS_FILE`, otherwise
   `dx/bookmarks.toml` under your platform data directory.
-- Session history: the `dx-sessions` directory under `XDG_RUNTIME_DIR` or the
-  system temporary directory. These expire on their own after seven days.
+- Session history: `dx-sessions` under `XDG_RUNTIME_DIR`, or the
+  [per-user fallback](configuration.md#xdg_runtime_dir). `dx` removes stale
+  sessions after seven days but leaves the old shared fallback untouched.
 - Configuration: `dx/config.toml` under your platform configuration directory,
   or wherever `DX_CONFIG` points.
 

@@ -130,9 +130,29 @@ shell hooks set it to the shell process ID when it is not already present.
 
 ### `XDG_RUNTIME_DIR`
 
-Base directory for session stack files on platforms that provide it. If unset,
-`dx` uses the system temporary directory. Either way the files live in a
-`dx-sessions` subdirectory, one per session id.
+With an absolute `XDG_RUNTIME_DIR`, `dx` stores one file per session ID in
+`$XDG_RUNTIME_DIR/dx-sessions`. The runtime directory must already exist.
+On Unix, it and `dx-sessions` must belong to the effective user and must not
+allow group or other users to write. Use a private runtime directory (`0700`),
+not `/tmp`. Existing `0755` session directories and `0644` files are accepted
+if owned by the user. `dx` rejects paths containing `..` and unsafe links.
+It does not change existing permissions.
+
+If `XDG_RUNTIME_DIR` is unset or not absolute:
+
+- Unix: `dx-sessions-<effective UID>` under the system temporary directory
+  (usually `$TMPDIR` or `/tmp`). The directory must belong to the effective
+  user and have mode `0700`. New session files use mode `0600`. `dx` rejects
+  untrusted parent directories, but accepts shared sticky directories such as `/tmp`.
+- Windows: `%LOCALAPPDATA%\dx-sessions-local`, inheriting the local profile's
+  permissions. Without an absolute, accessible `LOCALAPPDATA`, history is unavailable.
+
+If the location is unsafe, stack commands fail and history completion returns
+no candidates. `dx` does not repair permissions or switch to a shared store.
+Upgrading starts fresh history for fallback users. `dx` does not read, migrate
+or delete the old `dx-sessions` fallback in the temporary directory. That data
+may still be readable by others. Windows history can now survive temporary
+file cleanup; the usual seven-day stale session cleanup still applies.
 
 Most users should let generated hooks manage session identity.
 

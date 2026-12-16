@@ -101,7 +101,23 @@ pub fn write_atomic_replace(
     payload: &[u8],
     durability: Durability,
 ) -> Result<(), AtomicWriteError> {
-    let (temp, mut file) = create_temp_file(target).map_err(AtomicWriteError::Write)?;
+    write_with_options(target, payload, durability, &mut fs::OpenOptions::new())
+}
+
+pub fn write_private_atomic(target: &Path, payload: &[u8]) -> Result<(), AtomicWriteError> {
+    let options = &mut fs::OpenOptions::new();
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(options, 0o600);
+    write_with_options(target, payload, Durability::Rename, options)
+}
+
+fn write_with_options(
+    target: &Path,
+    payload: &[u8],
+    durability: Durability,
+    options: &mut fs::OpenOptions,
+) -> Result<(), AtomicWriteError> {
+    let (temp, mut file) = create_temp_file(target, options).map_err(AtomicWriteError::Write)?;
     let written = file.write_all(payload).and_then(|()| match durability {
         Durability::Flush => file.sync_all(),
         Durability::Rename => Ok(()),
@@ -121,7 +137,10 @@ pub fn write_atomic_replace(
     }
 }
 
-fn create_temp_file(target: &Path) -> io::Result<(PathBuf, fs::File)> {
+fn create_temp_file(
+    target: &Path,
+    options: &mut fs::OpenOptions,
+) -> io::Result<(PathBuf, fs::File)> {
     static COUNTER: AtomicU64 = AtomicU64::new(0);
     let parent = target.parent().unwrap_or_else(|| Path::new("."));
     let name = target
@@ -132,11 +151,7 @@ fn create_temp_file(target: &Path) -> io::Result<(PathBuf, fs::File)> {
     for _ in 0..32 {
         let nonce = COUNTER.fetch_add(1, Ordering::Relaxed);
         let temp = parent.join(format!(".{name}.{}.{}.tmp", std::process::id(), nonce));
-        match fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&temp)
-        {
+        match options.write(true).create_new(true).open(&temp) {
             Ok(file) => return Ok((temp, file)),
             Err(error) if error.kind() == io::ErrorKind::AlreadyExists => continue,
             Err(error) => return Err(error),

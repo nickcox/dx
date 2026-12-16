@@ -4,7 +4,7 @@ How `dx stack` records visits and moves through them.
 
 ## Storage directory
 
-Stack commands create `dx-sessions` under a non-blank `XDG_RUNTIME_DIR`, otherwise under the system temporary directory. Completion does not require creating the directory.
+Stack commands create `dx-sessions` under an absolute `XDG_RUNTIME_DIR`. Otherwise they use `dx-sessions-<effective UID>` in the Unix temporary directory or `dx-sessions-local` under `LOCALAPPDATA` on Windows. Completion does not create the directory. See [storage requirements and upgrade behaviour](../configuration.md#xdg_runtime_dir).
 
 ## Session identity
 

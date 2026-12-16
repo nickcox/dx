@@ -1,6 +1,7 @@
 //! Reading and writing per-session stack files, and pruning stale ones.
 
-use std::env;
+mod directory;
+pub use directory::session_directory;
 use std::fs;
 use std::fs::DirEntry;
 use std::io;
@@ -48,24 +49,38 @@ pub enum StorageError {
     },
 }
 
-pub fn session_directory() -> PathBuf {
-    match env::var("XDG_RUNTIME_DIR") {
-        Ok(value) if !value.trim().is_empty() => PathBuf::from(value).join("dx-sessions"),
-        _ => env::temp_dir().join("dx-sessions"),
-    }
-}
-
 pub fn ensure_session_dir() -> Result<PathBuf, StorageError> {
     let dir = session_directory();
-    fs::create_dir_all(&dir).map_err(|source| StorageError::CreateSessionDir {
+    ensure_dir(&dir)?;
+    Ok(dir)
+}
+
+fn ensure_dir(dir: &Path) -> Result<(), StorageError> {
+    directory::check(dir, true).map_err(|source| StorageError::CreateSessionDir {
         path: dir.display().to_string(),
         source,
-    })?;
-    Ok(dir)
+    })
 }
 
 pub fn read_session(dir: &Path, session_id: &str) -> Result<SessionStack, StorageError> {
     let path = session_file_path(dir, session_id)?;
+    if let Err(source) = directory::check(dir, false) {
+        if source.kind() == io::ErrorKind::NotFound {
+            return Ok(SessionStack::default());
+        }
+        return Err(StorageError::ReadSession {
+            path: dir.display().to_string(),
+            source,
+        });
+    }
+    if let Err(source) = directory::check_file(&path)
+        && source.kind() != io::ErrorKind::NotFound
+    {
+        return Err(StorageError::ReadSession {
+            path: path.display().to_string(),
+            source,
+        });
+    }
     maybe_cleanup_stale(dir);
 
     read_session_file(&path)
@@ -87,13 +102,12 @@ fn maybe_cleanup_stale(dir: &Path) {
 /// Touches the marker before sweeping so concurrent shells do not all sweep.
 fn cleanup_is_due(dir: &Path) -> bool {
     let marker = dir.join(CLEANUP_MARKER);
-    if let Ok(modified) = fs::metadata(&marker).and_then(|meta| meta.modified())
-        && modified.elapsed().is_ok_and(|age| age < CLEANUP_INTERVAL)
-    {
-        return false;
+    match directory::check_file(&marker).and_then(|meta| meta.modified()) {
+        Ok(modified) if modified.elapsed().is_ok_and(|age| age < CLEANUP_INTERVAL) => return false,
+        Err(err) if err.kind() != io::ErrorKind::NotFound => return false,
+        _ => {}
     }
-
-    let _ = fs::write(&marker, b"");
+    let _ = common::write_private_atomic(&marker, b"");
     true
 }
 
@@ -138,15 +152,20 @@ pub fn write_session(
             path: target.display().to_string(),
             source,
         })?;
+    ensure_dir(dir)?;
+    if let Err(source) = directory::check_file(&target)
+        && source.kind() != io::ErrorKind::NotFound
+    {
+        return Err(StorageError::WriteSession {
+            path: target.display().to_string(),
+            source,
+        });
+    }
     maybe_cleanup_stale(dir);
-    fs::create_dir_all(dir).map_err(|source| StorageError::CreateSessionDir {
-        path: dir.display().to_string(),
-        source,
-    })?;
 
     let payload = serde_json::to_vec(stack).map_err(StorageError::SerializeSession)?;
 
-    common::write_atomic_replace(&target, &payload, common::Durability::Rename).map_err(|err| {
+    common::write_private_atomic(&target, &payload).map_err(|err| {
         common::map_atomic_write_error(
             err,
             |source| StorageError::WriteSession {
@@ -163,6 +182,9 @@ pub fn write_session(
 }
 
 pub fn cleanup_stale(dir: &Path, ttl: Duration) {
+    if directory::check(dir, false).is_err() {
+        return;
+    }
     let entries = match fs::read_dir(dir) {
         Ok(value) => value,
         Err(_) => return,
@@ -192,7 +214,7 @@ fn stale_session_path(entry: DirEntry, now: SystemTime, ttl: Duration) -> Option
         return None;
     }
 
-    let modified = entry.metadata().ok()?.modified().ok()?;
+    let modified = directory::check_file(&path).ok()?.modified().ok()?;
     let age = now.duration_since(modified).ok()?;
     (age > ttl).then_some(path)
 }
@@ -240,13 +262,34 @@ mod tests {
         assert_eq!(dir, runtime.path().join("dx-sessions"));
     }
 
+    #[cfg(windows)]
+    #[test]
+    fn session_directory_requires_absolute_local_profile_without_xdg() {
+        let mut process = ScopedProcess::new();
+        let profile = make_temp_dir("local-profile");
+        process.remove("XDG_RUNTIME_DIR");
+        process.set("LOCALAPPDATA", profile.path());
+        assert_eq!(
+            session_directory(),
+            profile.path().join("dx-sessions-local")
+        );
+        process.set("LOCALAPPDATA", "relative");
+        assert!(session_directory().as_os_str().is_empty());
+        process.remove("LOCALAPPDATA");
+        assert!(session_directory().as_os_str().is_empty());
+    }
+
+    #[cfg(unix)]
     #[test]
     fn session_directory_falls_back_to_temp_dir() {
         let mut process = ScopedProcess::new();
         process.remove("XDG_RUNTIME_DIR");
 
         let dir = session_directory();
-        assert_eq!(dir, env::temp_dir().join("dx-sessions"));
+        assert_eq!(
+            dir,
+            std::env::temp_dir().join(format!("dx-sessions-{}", nix::unistd::geteuid()))
+        );
     }
 
     #[test]

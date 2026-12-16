@@ -370,43 +370,344 @@ fn dx_session_env_is_used_and_cli_flag_overrides() {
     assert_eq!(cli_state.cwd, Some(cli_dir));
 }
 
-#[test]
-fn session_directory_is_auto_created_with_temp_fallback() {
-    let temp = common::temp_dir("stacks-temp-fallback");
-    let temp_root = temp.path().join("temp-root");
-    fs::create_dir_all(&temp_root).expect("create temp root");
-
-    let target = temp.path().join("target");
-    fs::create_dir_all(&target).expect("create target");
-    let target = common::canonical(&target);
-
-    let output = common::dx()
-        .args([
-            "stack",
-            "push",
-            target.to_str().expect("utf8 path"),
-            "--session",
-            "temp-fallback",
-        ])
+fn fallback_command(root: &Path) -> std::process::Command {
+    #[cfg(unix)]
+    let mut cmd = {
+        let mut cmd = common::command("/bin/sh");
+        cmd.args(["-c", "umask 000; exec \"$@\"", "sh"])
+            .arg(common::dx_bin());
+        cmd
+    };
+    #[cfg(windows)]
+    let mut cmd = common::dx();
+    cmd.current_dir(root)
         .env_remove("XDG_RUNTIME_DIR")
-        .env("TMPDIR", temp_root.display().to_string())
-        .env("TEMP", temp_root.display().to_string())
-        .env("TMP", temp_root.display().to_string())
-        .env_remove("DX_SESSION")
-        .current_dir(temp.path())
+        .env("HOME", root)
+        .env("USERPROFILE", root)
+        .env("LOCALAPPDATA", root.join("local"))
+        .env("TMPDIR", root)
+        .env("TEMP", root)
+        .env("TMP", root)
+        .env("DX_SESSION", "fallback");
+    cmd
+}
+
+#[cfg(unix)]
+fn fallback_dir(root: &Path) -> std::path::PathBuf {
+    use std::os::unix::fs::MetadataExt;
+    root.join(format!("dx-sessions-{}", root.metadata().unwrap().uid()))
+}
+
+#[test]
+fn private_fallback_leaves_legacy_sessions_untouched() {
+    let temp = common::temp_dir("private-fallback");
+    let root = temp.path();
+    let legacy = root.join("dx-sessions");
+    fs::create_dir(&legacy).unwrap();
+    fs::write(legacy.join("fallback.json"), "legacy").unwrap();
+    #[cfg(unix)]
+    let dir = {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(root, fs::Permissions::from_mode(0o1777)).unwrap();
+        fallback_dir(root)
+    };
+    #[cfg(windows)]
+    let dir = {
+        fs::create_dir(root.join("local")).unwrap();
+        root.join("local/dx-sessions-local")
+    };
+    let query = fallback_command(root)
+        .args(["complete", "recents"])
         .output()
-        .expect("push with temp fallback");
+        .unwrap();
+    assert!(query.status.success() && query.stdout.is_empty());
+    assert!(!dir.exists());
+    let push = fallback_command(root)
+        .args(["stack", "push"])
+        .arg(root)
+        .output()
+        .unwrap();
+    assert!(push.status.success(), "{push:?}");
+    read_session(&dir.join("fallback.json"));
+    assert_eq!(
+        fs::read_to_string(legacy.join("fallback.json")).unwrap(),
+        "legacy"
+    );
+    assert!(!legacy.join(".last-cleanup").exists());
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        assert_eq!(dir.metadata().unwrap().mode() & 0o777, 0o700);
+        for name in ["fallback.json", ".last-cleanup"] {
+            assert_eq!(dir.join(name).metadata().unwrap().mode() & 0o777, 0o600);
+        }
+    }
+}
 
-    assert!(output.status.success());
+#[cfg(unix)]
+#[test]
+fn unsafe_fallback_is_not_read_written_or_swept() {
+    use std::os::unix::fs::{PermissionsExt, symlink};
+    for case in ["link", "permissions", "parent", "file"] {
+        let temp = common::temp_dir(case);
+        let root = temp.path();
+        let dir = fallback_dir(root);
+        let target = root.join("target");
+        fs::create_dir(&target).unwrap();
+        fs::set_permissions(&target, fs::Permissions::from_mode(0o700)).unwrap();
+        match case {
+            "link" => symlink(&target, &dir).unwrap(),
+            "file" => fs::write(&dir, "not a directory").unwrap(),
+            _ => {
+                fs::rename(&target, &dir).unwrap();
+                let unsafe_path = if case == "parent" { root } else { &dir };
+                fs::set_permissions(unsafe_path, fs::Permissions::from_mode(0o777)).unwrap();
+            }
+        }
+        if case != "file" {
+            let stale = dir.join("old.json");
+            fs::write(&stale, "preserve").unwrap();
+            fs::set_permissions(&stale, fs::Permissions::from_mode(0o600)).unwrap();
+            fs::File::open(&stale)
+                .unwrap()
+                .set_modified(std::time::UNIX_EPOCH)
+                .unwrap();
+            dx::stacks::storage::cleanup_stale(&dir, std::time::Duration::ZERO);
+            assert!(stale.exists(), "{case}");
+        }
+        let query = fallback_command(root)
+            .args(["complete", "recents"])
+            .output()
+            .unwrap();
+        assert!(query.status.success() && query.stdout.is_empty(), "{case}");
+        let push = fallback_command(root)
+            .args(["stack", "push"])
+            .arg(root)
+            .output()
+            .unwrap();
+        assert!(!push.status.success(), "{case}");
+        assert!(!dir.join(".last-cleanup").exists());
+        assert!(!dir.join("fallback.json").exists());
+    }
+}
 
-    let expected_dir = temp_root.join("dx-sessions");
-    let expected_file = expected_dir.join("temp-fallback.json");
-    assert!(expected_dir.exists());
-    assert!(expected_file.exists());
+#[cfg(unix)]
+#[test]
+fn fallback_rejects_linked_history_and_skips_linked_marker() {
+    use std::os::unix::fs::{PermissionsExt, symlink};
+    let temp = common::temp_dir("linked-history");
+    let root = temp.path();
+    let dir = fallback_dir(root);
+    fs::create_dir(&dir).unwrap();
+    fs::set_permissions(&dir, fs::Permissions::from_mode(0o700)).unwrap();
+    let outside = root.join("outside");
+    fs::write(&outside, r#"{"undo":[],"redo":[]}"#).unwrap();
+    fs::set_permissions(&outside, fs::Permissions::from_mode(0o600)).unwrap();
+    fs::File::open(&outside)
+        .unwrap()
+        .set_modified(std::time::UNIX_EPOCH)
+        .unwrap();
+    for name in ["fallback.json", ".last-cleanup"] {
+        symlink(&outside, dir.join(name)).unwrap();
+    }
+    let push = fallback_command(root)
+        .args(["stack", "push"])
+        .arg(root)
+        .output()
+        .unwrap();
+    assert!(!push.status.success());
+    assert!(dir.join("fallback.json").is_symlink());
+    assert!(dir.join(".last-cleanup").is_symlink());
+    assert_eq!(
+        fs::read_to_string(outside).unwrap(),
+        r#"{"undo":[],"redo":[]}"#
+    );
+}
 
-    let expected_canon = common::canonical(&expected_dir);
-    let actual_canon = common::canonical(expected_file.parent().expect("session file parent"));
-    assert_eq!(actual_canon, expected_canon);
+#[cfg(unix)]
+#[test]
+fn unsafe_xdg_is_not_read_written_or_swept() {
+    use std::os::unix::fs::{PermissionsExt, symlink};
+    for case in [
+        "shared",
+        "parent-dir",
+        "runtime-link",
+        "session-link",
+        "session-mode",
+        "file-mode",
+    ] {
+        let temp = common::temp_dir(case);
+        let root = temp.path();
+        let runtime = root.join("runtime");
+        let dir = runtime.join("dx-sessions");
+        fs::create_dir_all(&dir).unwrap();
+        let planted = root.join("planted");
+        fs::create_dir(&planted).unwrap();
+        let mut state = SessionStack::default();
+        state.push(planted).unwrap();
+        state.push(root.to_owned()).unwrap();
+        common::write_session(&runtime, "fallback", &state);
+        let history = dir.join("fallback.json");
+        let before = fs::read(&history).unwrap();
+        let mode = |path: &Path, bits| {
+            fs::set_permissions(path, fs::Permissions::from_mode(bits)).unwrap()
+        };
+        mode(root, 0o700);
+        mode(&runtime, 0o700);
+        mode(&dir, 0o755);
+        mode(&history, 0o644);
+        let mut xdg = runtime.clone();
+        match case {
+            "shared" | "parent-dir" => {
+                mode(&runtime, 0o1777);
+                if case == "parent-dir" {
+                    xdg = dir.join("..");
+                }
+            }
+            "runtime-link" => {
+                xdg = root.join("alias");
+                symlink(&runtime, &xdg).unwrap();
+            }
+            "session-link" => {
+                fs::rename(&dir, root.join("outside")).unwrap();
+                symlink(root.join("outside"), &dir).unwrap();
+            }
+            "session-mode" => mode(&dir, 0o775),
+            _ => mode(&history, 0o666),
+        }
+        let query = fallback_command(root)
+            .env("XDG_RUNTIME_DIR", &xdg)
+            .args(["complete", "recents"])
+            .output()
+            .unwrap();
+        assert!(
+            query.status.success() && query.stdout.is_empty(),
+            "{case}: {query:?}"
+        );
+        let push = fallback_command(root)
+            .env("XDG_RUNTIME_DIR", &xdg)
+            .args(["stack", "push"])
+            .arg(&runtime)
+            .output()
+            .unwrap();
+        assert!(!push.status.success(), "{case}");
+        fs::File::open(&history)
+            .unwrap()
+            .set_modified(std::time::UNIX_EPOCH)
+            .unwrap();
+        dx::stacks::storage::cleanup_stale(&xdg.join("dx-sessions"), std::time::Duration::ZERO);
+        assert_eq!(fs::read(&history).unwrap(), before, "{case}");
+        assert!(!dir.join(".last-cleanup").exists(), "{case}");
+        assert!(!fallback_dir(root).exists());
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn shared_runtime_stays_empty_and_private_runtime_accepts_old_session_modes() {
+    use std::os::unix::fs::PermissionsExt;
+    let temp = common::temp_dir("xdg-modes");
+    let root = temp.path();
+    let dir = root.join("dx-sessions");
+    let command = || {
+        let mut cmd = fallback_command(root);
+        cmd.env("XDG_RUNTIME_DIR", root);
+        cmd
+    };
+    fs::set_permissions(root, fs::Permissions::from_mode(0o1777)).unwrap();
+    assert!(
+        command()
+            .args(["complete", "recents"])
+            .output()
+            .unwrap()
+            .status
+            .success()
+    );
+    assert!(
+        !command()
+            .args(["stack", "push"])
+            .arg(root)
+            .output()
+            .unwrap()
+            .status
+            .success()
+    );
+    assert!(!dir.exists());
+    fs::set_permissions(root, fs::Permissions::from_mode(0o700)).unwrap();
+    fs::create_dir(&dir).unwrap();
+    fs::set_permissions(&dir, fs::Permissions::from_mode(0o755)).unwrap();
+    assert!(
+        command()
+            .args(["stack", "push"])
+            .arg(root)
+            .output()
+            .unwrap()
+            .status
+            .success()
+    );
+    assert_eq!(dir.metadata().unwrap().permissions().mode() & 0o777, 0o755);
+    assert_eq!(
+        dir.join("fallback.json")
+            .metadata()
+            .unwrap()
+            .permissions()
+            .mode()
+            & 0o777,
+        0o600
+    );
+}
+
+#[cfg(windows)]
+#[test]
+fn profile_fallback_rejects_junctions() {
+    for link in [
+        r"local",
+        r"local\dx-sessions-local",
+        r"local\dx-sessions-local\fallback.json",
+    ] {
+        let temp = common::temp_dir("profile-junction");
+        let root = temp.path();
+        let target = root.join("outside");
+        let junction = root.join(link);
+        fs::create_dir(&target).unwrap();
+        fs::create_dir_all(junction.parent().unwrap()).unwrap();
+        let result = common::command("cmd.exe")
+            .current_dir(root)
+            .args(["/D", "/C", "mklink", "/J"])
+            .arg(&junction)
+            .arg(&target)
+            .output()
+            .unwrap();
+        assert!(result.status.success(), "{result:?}");
+        let query = fallback_command(root)
+            .args(["complete", "recents"])
+            .output()
+            .unwrap();
+        assert!(query.status.success() && query.stdout.is_empty());
+        let push = fallback_command(root)
+            .args(["stack", "push"])
+            .arg(root)
+            .output()
+            .unwrap();
+        assert!(!push.status.success());
+        assert!(target.read_dir().unwrap().next().is_none());
+    }
+}
+
+#[cfg(windows)]
+#[test]
+fn missing_profile_does_not_use_temp_or_cwd() {
+    let temp = common::temp_dir("missing-profile");
+    let push = fallback_command(temp.path())
+        .env_remove("LOCALAPPDATA")
+        .env_remove("USERPROFILE")
+        .args(["stack", "push"])
+        .arg(temp.path())
+        .output()
+        .unwrap();
+    assert!(!push.status.success());
+    assert!(!temp.path().join("dx-sessions").exists());
+    assert!(!temp.path().join("fallback.json").exists());
 }
 
 #[test]
