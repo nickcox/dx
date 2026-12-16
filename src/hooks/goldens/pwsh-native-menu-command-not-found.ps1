@@ -59,11 +59,7 @@ function __dx_push_path {
 function __dx_stack_invoke {
     param([string[]]$CommandArgs)
 
-    $dxCommand = Get-Command dx -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
-    if (-not $dxCommand) {
-        return [PSCustomObject]@{ Output = @(); ExitCode = 127 }
-    }
-
+    # History must work even if the current directory is no longer accessible.
     $fallback = $HOME
     if (-not $fallback -and $env:USERPROFILE) {
         $fallback = $env:USERPROFILE
@@ -75,43 +71,70 @@ function __dx_stack_invoke {
         return [PSCustomObject]@{ Output = @(); ExitCode = 1 }
     }
 
+    __dx_invoke_path -CommandArgs $CommandArgs -WorkingDirectory $fallback
+}
+
+function __dx_current_path {
+    param([string[]]$CommandArgs)
+
+    $cwd = $ExecutionContext.SessionState.Path.CurrentFileSystemLocation.ProviderPath
+    $result = __dx_invoke_path -CommandArgs $CommandArgs -WorkingDirectory $cwd
+    $global:LASTEXITCODE = $result.ExitCode
+    return $result.Output
+}
+
+function __dx_invoke_path {
+    param([string[]]$CommandArgs, [string]$WorkingDirectory)
+
+    $dxCommand = Get-Command dx -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+    if (-not $dxCommand) {
+        return [PSCustomObject]@{ Output = $null; ExitCode = 127 }
+    }
+
     $startInfo = [System.Diagnostics.ProcessStartInfo]::new()
     $startInfo.FileName = $dxCommand.Source
-    $startInfo.WorkingDirectory = $fallback
+    $startInfo.WorkingDirectory = $WorkingDirectory
     $startInfo.UseShellExecute = $false
     $startInfo.RedirectStandardOutput = $true
-    $startInfo.RedirectStandardError = $true
+    $startInfo.RedirectStandardError = -not ($CommandArgs[0] -eq 'navigate' -and $CommandArgs[1] -eq 'up')
     $startInfo.StandardOutputEncoding = [Text.Encoding]::UTF8
     [void]$startInfo.ArgumentList.Add('--hook-path')
     foreach ($argument in $CommandArgs) {
         [void]$startInfo.ArgumentList.Add($argument)
     }
 
+    $process = $null
     try {
         $process = [System.Diagnostics.Process]::Start($startInfo)
+        if ($startInfo.RedirectStandardError) { $errors = $process.StandardError.ReadToEndAsync() }
         $outputText = $process.StandardOutput.ReadToEnd()
-        $process.StandardError.ReadToEnd() > $null
+        if ($startInfo.RedirectStandardError) { $errors.Wait() }
         $process.WaitForExit()
+        $status = $process.ExitCode
     } catch {
-        return [PSCustomObject]@{ Output = @(); ExitCode = 1 }
+        return [PSCustomObject]@{ Output = $null; ExitCode = 1 }
+    } finally {
+        if ($null -ne $process) { $process.Dispose() }
     }
 
     $output = $null
-    if ($process.ExitCode -eq 0 -and $outputText.EndsWith("`n")) {
+    if ($status -eq 0 -and $outputText.EndsWith("`n")) {
         $output = $outputText.Substring(0, $outputText.Length - 1)
+        if (__dx_unsafe_path $output) {
+            return [PSCustomObject]@{ Output = $null; ExitCode = 3 }
+        }
     }
 
-    return [PSCustomObject]@{ Output = $output; ExitCode = $process.ExitCode }
+    return [PSCustomObject]@{ Output = $output; ExitCode = $status }
 }
 
 function __dx_jump_target {
     param([string]$Mode, [string]$Query)
 
     if (-not (Get-Command dx -ErrorAction SilentlyContinue)) { return }
-    $dxArgs = @('--hook-path', 'complete', $Mode)
+    $dxArgs = @('complete', $Mode)
     if ($Query) { $dxArgs += @('--', $Query) }
-    $target = & dx @dxArgs 2>$null
-    if ($LASTEXITCODE -eq 0) { return $target }
+    __dx_current_path -CommandArgs $dxArgs
 }
 
 function __dx_complete_mode {
@@ -153,14 +176,10 @@ function __dx_nav_wrapper {
         return
     }
 
-    $target = $null
-    if ($Selector) {
-        $target = (dx --hook-path navigate $Mode -- $Selector)
-    } else {
-        $target = (dx --hook-path navigate $Mode)
-    }
-
-    if ($LASTEXITCODE -ne 0 -or -not $target) {
+    $dxArgs = @('navigate', $Mode)
+    if ($Selector) { $dxArgs += @('--', $Selector) }
+    $target = __dx_current_path -CommandArgs $dxArgs
+    if (-not $target) {
         return
     }
 
@@ -230,14 +249,21 @@ function __dx_visit {
     return $true
 }
 
+function __dx_unsafe_path {
+    param([string]$Path)
+
+    # Even -LiteralPath treats a Unix filename's backslash as a separator.
+    return $Path -match '[\r\n]' -or (-not $IsWindows -and $Path.Contains('\'))
+}
+
 function __dx_record_visit {
     param($Origin, $Destination)
 
     if (-not (__dx_is_filesystem_location $Destination)) { return }
     # Native binding can reach paths that dx cannot record. Check both before either push.
-    if ($Destination.Path -match '[\r\n]') { return }
+    if (__dx_unsafe_path $Destination.Path) { return }
     if (__dx_is_filesystem_location $Origin) {
-        if ($Origin.Path -match '[\r\n]') { return }
+        if (__dx_unsafe_path $Origin.Path) { return }
         if ($Destination.Path -ceq $Origin.Path -or ($IsWindows -and $Destination.Path -eq $Origin.Path)) { return }
         __dx_push_path $Origin.Path
     }
@@ -357,20 +383,14 @@ function Set-DxLocation {
             (__dx_is_resolvable_path $Path) -and
             (Get-Command dx -ErrorAction SilentlyContinue)
         ) {
-            try {
-                $resolved = (dx --hook-path resolve -- $Path 2>$null)
-                $resolveStatus = $LASTEXITCODE
-            } catch {
-                $resolved = $null
-                $resolveStatus = if ($_.Exception.PSObject.Properties['ExitCode']) { $_.Exception.ExitCode } else { 1 }
-            }
-            if ($resolveStatus -eq 3) {
+            $resolved = __dx_current_path -CommandArgs @('resolve', '--', $Path)
+            if ($LASTEXITCODE -eq 3) {
                 $PSCmdlet.WriteError([System.Management.Automation.ErrorRecord]::new(
                     [ArgumentException]::new('dx cannot safely return this path.'),
                     'UnsafeHookPath', 'InvalidArgument', $Path))
                 return
             }
-            if ($resolveStatus -eq 0 -and $resolved) {
+            if ($resolved) {
                 $nativeParameters.Remove('Path')
                 $nativeParameters['LiteralPath'] = $resolved
             }
@@ -1239,13 +1259,12 @@ if ($ExecutionContext.InvokeCommand.PSObject.Properties.Name -contains 'CommandN
 
         $env:DX_RESOLVE_GUARD = '1'
         try {
-            $resolved = (dx --hook-path resolve -- $cmd 2>$null)
-            $resolveStatus = $LASTEXITCODE
+            $resolved = __dx_current_path -CommandArgs @('resolve', '--', $cmd)
         } finally {
             Remove-Item Env:DX_RESOLVE_GUARD -ErrorAction SilentlyContinue
         }
 
-        if ($resolveStatus -ne 0 -or -not $resolved) { return }
+        if (-not $resolved) { return }
 
         if (__dx_visit $resolved) {
             $dxEventArgs.StopSearch = $true

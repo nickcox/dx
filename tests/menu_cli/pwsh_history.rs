@@ -14,6 +14,18 @@ $other = Join-Path $root 'release2'
 foreach ($dir in $a,$b,$other) { [void][IO.Directory]::CreateDirectory($dir) }
 $file = Join-Path $env:XDG_RUNTIME_DIR 'dx-sessions/history.json'
 function bytes { [Convert]::ToBase64String([IO.File]::ReadAllBytes($file)) }
+function simulate_removed_target {
+    & (Get-Module dx) {
+        $script:lookup = ${function:__dx_current_path}
+        function script:__dx_current_path($CommandArgs) {
+            $missing = Join-Path $PWD.Path 'missing'
+            [void][IO.Directory]::CreateDirectory($missing)
+            $result = & $script:lookup -CommandArgs @('resolve','--',$missing)
+            [IO.Directory]::Delete($missing)
+            return $result
+        }
+    }
+}
 function check($here, $undo, $redo) {
     $state = Get-Content -LiteralPath $file -Raw | ConvertFrom-Json
     if ($PWD.Path -cne $here -or $state.cwd -cne $here -or
@@ -106,6 +118,71 @@ cd -LiteralPath $b
 cdr
 check $dest @($a,$b,$dest,$b) @()
 "##,
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn checked_paths_ignore_console_encoding() {
+    history_case(
+        r##"
+$env:PATH = "${root}:$env:PATH"
+$provider = Join-Path $root 'zoxide'
+[IO.File]::WriteAllText($provider, "#!/bin/sh`nprintf '%s\n' `"`$DX_TEST_PATH`"`n")
+chmod +x $provider
+$env:DX_TEST_PATH = $dest = Join-Path $root 'café  '
+$wrong = [Text.Encoding]::Latin1.GetString([Text.Encoding]::UTF8.GetBytes($dest))
+$child = Join-Path $dest 'child'
+foreach ($dir in $wrong,$child) { [void][IO.Directory]::CreateDirectory($dir) }
+[Console]::OutputEncoding = [Text.Encoding]::Latin1
+foreach ($action in { cd $dest },{ & $dest },{ cdr },{ z }) {
+    Microsoft.PowerShell.Management\Set-Location -LiteralPath $a
+    $state = @{cwd=$a; undo=@($dest); redo=@()}
+    [IO.File]::WriteAllText($file, (ConvertTo-Json $state))
+    & $action
+    check $dest @($dest,$a) @()
+}
+Microsoft.PowerShell.Management\Set-Location -LiteralPath $child
+up
+check $dest @($dest,$a,$dest,$child) @()
+"##,
+    );
+}
+
+#[test]
+fn literal_stop_parsing_token_is_a_selector() {
+    history_case(
+        r#"
+$dest = Join-Path $root '--%'
+[void][IO.Directory]::CreateDirectory($dest)
+cd -LiteralPath $dest
+cd -LiteralPath $a
+cd -LiteralPath $b
+$before = bytes
+up '--%'
+if ($PWD.Path -cne $b -or (bytes) -cne $before) { throw 'up ignored selector' }
+cdr '--%'
+check $dest @($a,$b,$dest,$a,$b) @()
+"#,
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn unix_backslash_is_not_a_separator_in_checked_paths() {
+    history_case(
+        r#"
+$dest = "$root/slash\d"
+$wrong = "$root/slash/d"
+foreach ($dir in $dest,$wrong) { [void][IO.Directory]::CreateDirectory($dir) }
+$state = @{cwd=$b; undo=@($wrong,$dest); redo=@($dest)}
+[IO.File]::WriteAllText($file, (ConvertTo-Json $state))
+$before = bytes
+foreach ($action in { back },{ forward 1 },{ cdr },{ cd $dest -ErrorAction SilentlyContinue }) {
+    & $action
+    if ($PWD.Path -cne $b -or (bytes) -cne $before) { throw "Reinterpreted path: $action -> $PWD" }
+}
+"#,
     );
 }
 
@@ -208,9 +285,7 @@ fn failed_jumps_do_not_record_untracked_origin() {
         r#"
 Microsoft.PowerShell.Management\Set-Location -LiteralPath $other
 $before = bytes
-& (Get-Module dx) {
-    function script:dx { $global:LASTEXITCODE = 0; Join-Path $PWD.Path 'missing' }
-}
+simulate_removed_target
 foreach ($jump in 'up','cdr','cdf') {
     & $jump
     if ($? -or $Error[0].CategoryInfo.Category -ne 'ObjectNotFound') { throw "expected $jump error" }
@@ -256,9 +331,7 @@ Microsoft.PowerShell.Management\Set-Location -LiteralPath $root
 ./ordinary
 check $a @($a,$b,$root) @()
 $before = bytes
-& (Get-Module dx) {
-    function script:dx { $global:LASTEXITCODE = 0; Join-Path $PWD.Path 'missing' }
-}
+simulate_removed_target
 $Error.Clear()
 try { ./gone } catch [System.Management.Automation.CommandNotFoundException] {}
 if (-not ($Error | Where-Object { $_.Exception -is [System.Management.Automation.ItemNotFoundException] })) {
