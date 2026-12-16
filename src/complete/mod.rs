@@ -306,7 +306,6 @@ fn path_parts(path: &Path) -> Option<(Option<std::ffi::OsString>, bool, Vec<std:
 
 #[cfg(test)]
 mod tests {
-    use std::fs;
     use std::path::PathBuf;
 
     #[cfg(windows)]
@@ -518,21 +517,17 @@ mod tests {
     fn session_helper_does_not_create_session_directory_when_reading() {
         let temp = test_support::temp_dir("complete-read-only-session");
         let mut process = test_support::ScopedProcess::new();
-        let runtime = temp.path().join("runtime");
-        fs::create_dir_all(&runtime).expect("create runtime");
-        process.set("XDG_RUNTIME_DIR", &runtime);
+        process.set("XDG_RUNTIME_DIR", temp.path());
 
         assert!(complete_session_paths(Some("missing"), None, |stack| stack.undo).is_empty());
-        assert!(!runtime.join("dx-sessions").exists());
+        assert!(!temp.path().join("dx-sessions").exists());
     }
 
     #[test]
     fn session_helper_collapses_repeat_visits_keeping_the_most_recent() {
         let temp = test_support::temp_dir("complete-session-dedup");
         let mut process = test_support::ScopedProcess::new();
-        let runtime = temp.path().join("runtime");
-        fs::create_dir_all(&runtime).expect("create runtime");
-        process.set("XDG_RUNTIME_DIR", &runtime);
+        process.set("XDG_RUNTIME_DIR", temp.path());
 
         let dir = storage::ensure_session_dir().expect("session dir");
         let alpha = temp.path().join("alpha");
@@ -566,9 +561,7 @@ mod tests {
     fn session_helper_reverses_selected_paths_and_applies_filter() {
         let temp = test_support::temp_dir("complete-shared-session-helper-filter");
         let mut process = test_support::ScopedProcess::new();
-        let runtime = temp.path().join("runtime");
-        fs::create_dir_all(&runtime).expect("create runtime");
-        process.set("XDG_RUNTIME_DIR", &runtime);
+        process.set("XDG_RUNTIME_DIR", temp.path());
 
         let dir = storage::ensure_session_dir().expect("session dir");
         let stack = SessionStack {
@@ -592,9 +585,7 @@ mod tests {
     fn session_filter_preserves_whitespace() {
         let temp = test_support::temp_dir("complete-session-whitespace-filter");
         let mut process = test_support::ScopedProcess::new();
-        let runtime = temp.path().join("runtime");
-        fs::create_dir_all(&runtime).expect("create runtime");
-        process.set("XDG_RUNTIME_DIR", &runtime);
+        process.set("XDG_RUNTIME_DIR", temp.path());
         let dir = storage::ensure_session_dir().expect("session dir");
         storage::write_session(
             &dir,

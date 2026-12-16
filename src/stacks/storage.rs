@@ -330,6 +330,20 @@ mod tests {
 
     use super::*;
 
+    fn seed_file(path: &Path, contents: &str) -> fs::File {
+        use std::io::Write;
+
+        let mut options = fs::File::options();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            options.mode(0o600);
+        }
+        let mut file = options.write(true).create_new(true).open(path).unwrap();
+        file.write_all(contents.as_bytes()).unwrap();
+        file
+    }
+
     fn make_temp_dir(label: &str) -> TempDir {
         test_support::temp_dir(&format!("stacks-{label}"))
     }
@@ -385,7 +399,7 @@ mod tests {
     fn read_corrupt_file_returns_error_without_overwriting() {
         let dir = make_temp_dir("read-corrupt");
         let file = dir.path().join("123.json");
-        fs::write(&file, "{invalid json").expect("write corrupt file");
+        seed_file(&file, "{invalid json");
 
         let error = read_session(dir.path(), "123").expect_err("corrupt session fails");
         assert!(matches!(error, StorageError::ParseSession { .. }));
@@ -442,7 +456,7 @@ mod tests {
     fn cleanup_marker_is_not_treated_as_a_session_file() {
         let dir = make_temp_dir("cleanup-marker-skipped");
         let marker = dir.path().join(CLEANUP_MARKER);
-        fs::write(&marker, b"").expect("write marker");
+        seed_file(&marker, "");
 
         thread::sleep(Duration::from_millis(5));
         cleanup_stale(dir.path(), Duration::from_secs(0));
@@ -454,7 +468,7 @@ mod tests {
     fn cleanup_removes_files_older_than_ttl() {
         let dir = make_temp_dir("cleanup-old");
         let stale = dir.path().join("old_1.json");
-        fs::write(&stale, "{}").expect("write stale file");
+        seed_file(&stale, "{}");
 
         thread::sleep(Duration::from_millis(5));
         cleanup_stale(dir.path(), Duration::from_secs(0));
@@ -466,7 +480,7 @@ mod tests {
     fn cleanup_rechecks_a_candidate_replaced_after_the_scan() {
         let dir = make_temp_dir("cleanup-refreshed");
         let path = dir.path().join("a.json");
-        let old = fs::File::create(&path).unwrap();
+        let old = seed_file(&path, "");
         old.set_modified(SystemTime::UNIX_EPOCH + Duration::from_secs(1))
             .unwrap();
         drop(old);
@@ -483,7 +497,7 @@ mod tests {
     fn cleanup_preserves_recent_files() {
         let dir = make_temp_dir("cleanup-recent");
         let recent = dir.path().join("recent_1.json");
-        fs::write(&recent, "{}").expect("write recent file");
+        seed_file(&recent, "{}");
 
         cleanup_stale(dir.path(), Duration::from_secs(60 * 60));
 
@@ -497,9 +511,9 @@ mod tests {
         let lock_file = dir.path().join("active.lock");
         let temp_file = dir.path().join("session.tmp");
 
-        fs::write(&non_session_json, "{}").expect("write bad json");
-        fs::write(&lock_file, "lock").expect("write lock");
-        fs::write(&temp_file, "tmp").expect("write tmp");
+        seed_file(&non_session_json, "{}");
+        seed_file(&lock_file, "lock");
+        seed_file(&temp_file, "tmp");
 
         thread::sleep(Duration::from_millis(5));
         cleanup_stale(dir.path(), Duration::from_secs(0));
@@ -526,13 +540,13 @@ mod tests {
         let session_id = "123";
         let file = dir.path().join(format!("{session_id}.json"));
         let original = "{\"cwd\":\"/persisted\",\"undo\":[],\"redo\":[]}";
-        fs::write(&file, original).expect("seed existing session file");
+        seed_file(&file, original);
 
         let mut next = SessionStack::default();
         next.push(dir.path().join("next")).expect("push next cwd");
 
         // Keep marker replacement from consuming the injected failure.
-        fs::write(dir.path().join(CLEANUP_MARKER), b"").unwrap();
+        seed_file(&dir.path().join(CLEANUP_MARKER), "");
         let err = crate::common::with_replace_failure_injection_for_tests(|| {
             write_session(dir.path(), session_id, &next)
         })

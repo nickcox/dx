@@ -179,7 +179,6 @@ fn complete_paths_no_match_returns_empty() {
 fn complete_recents_and_stack_use_session_state() {
     let temp = common::temp_dir("complete-recents-stack");
     let runtime = temp.path().join("runtime");
-    fs::create_dir_all(&runtime).expect("create runtime");
     let now = temp.path().join("now");
     let a = temp.path().join("a");
     let b = temp.path().join("b");

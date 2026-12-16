@@ -92,14 +92,15 @@ fn checked_steps_preserve_spaces_and_commit_only_after_preview() {
 fn unsafe_first_match_and_stack_writes_fail_without_changing_history() {
     let tmp = common::temp_dir("checked");
     let root = tmp.path();
-    let sessions = root.join("dx-sessions");
-    fs::create_dir(&sessions).unwrap();
-    let file = sessions.join("test.json");
+    let file = root.join("dx-sessions/test.json");
     let bad = root.join("match\nx");
     let safe = root.join("match ü  ");
     let data = serde_json::json!({"cwd":root,"undo":[safe,bad],"redo":[bad]});
     let before = serde_json::to_vec_pretty(&data).unwrap();
-    fs::write(&file, &before).unwrap();
+    use std::io::Write;
+    common::create_session_file(root, "test")
+        .write_all(&before)
+        .unwrap();
     let path = bad.to_str().unwrap();
     rejected(checked(root, &["complete", "recents", "match"]));
     rejected(checked(root, &["stack", "push", path]));

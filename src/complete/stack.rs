@@ -18,7 +18,6 @@ pub fn complete(
 
 #[cfg(test)]
 mod tests {
-    use std::fs;
 
     use crate::stacks::{SessionStack, storage};
     use crate::test_support;
@@ -29,9 +28,7 @@ mod tests {
     fn back_direction_returns_undo_entries_top_first() {
         let temp = test_support::temp_dir("complete-stack-back");
         let mut process = test_support::ScopedProcess::new();
-        let runtime = temp.path().join("runtime");
-        fs::create_dir_all(&runtime).expect("create runtime");
-        process.set("XDG_RUNTIME_DIR", &runtime);
+        process.set("XDG_RUNTIME_DIR", temp.path());
 
         let dir = storage::ensure_session_dir().expect("session dir");
         let stack = SessionStack {
@@ -49,9 +46,7 @@ mod tests {
     fn forward_direction_returns_redo_entries_top_first() {
         let temp = test_support::temp_dir("complete-stack-forward");
         let mut process = test_support::ScopedProcess::new();
-        let runtime = temp.path().join("runtime");
-        fs::create_dir_all(&runtime).expect("create runtime");
-        process.set("XDG_RUNTIME_DIR", &runtime);
+        process.set("XDG_RUNTIME_DIR", temp.path());
 
         let dir = storage::ensure_session_dir().expect("session dir");
         let stack = SessionStack {
@@ -69,9 +64,7 @@ mod tests {
     fn empty_stack_direction_returns_empty() {
         let temp = test_support::temp_dir("complete-stack-empty");
         let mut process = test_support::ScopedProcess::new();
-        let runtime = temp.path().join("runtime");
-        fs::create_dir_all(&runtime).expect("create runtime");
-        process.set("XDG_RUNTIME_DIR", &runtime);
+        process.set("XDG_RUNTIME_DIR", temp.path());
 
         let dir = storage::ensure_session_dir().expect("session dir");
         storage::write_session(&dir, "s1", &SessionStack::default()).expect("write session");
@@ -84,9 +77,7 @@ mod tests {
     fn query_filter_is_applied() {
         let temp = test_support::temp_dir("complete-stack-filter");
         let mut process = test_support::ScopedProcess::new();
-        let runtime = temp.path().join("runtime");
-        fs::create_dir_all(&runtime).expect("create runtime");
-        process.set("XDG_RUNTIME_DIR", &runtime);
+        process.set("XDG_RUNTIME_DIR", temp.path());
 
         let dir = storage::ensure_session_dir().expect("session dir");
         let root = std::path::Path::new(if cfg!(windows) { "C:/" } else { "/" });

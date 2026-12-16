@@ -90,6 +90,11 @@ pub fn create_private_dir(path: &Path) {
 /// Writes a session file the way `dx stack` would, for tests that need a stack
 /// in place before invoking the binary.
 pub fn write_session(runtime: &Path, session: &str, state: &dx::stacks::SessionStack) {
+    let file = create_session_file(runtime, session);
+    serde_json::to_writer(file, state).expect("write session");
+}
+
+pub fn create_session_file(runtime: &Path, session: &str) -> std::fs::File {
     let dir = runtime.join("dx-sessions");
     create_private_dir(&dir);
     let mut options = std::fs::File::options();
@@ -98,13 +103,12 @@ pub fn write_session(runtime: &Path, session: &str, state: &dx::stacks::SessionS
         use std::os::unix::fs::OpenOptionsExt;
         options.mode(0o600);
     }
-    let file = options
+    options
         .write(true)
         .create(true)
         .truncate(true)
         .open(dir.join(format!("{session}.json")))
-        .expect("open session");
-    serde_json::to_writer(file, state).expect("write session");
+        .expect("open session")
 }
 
 pub fn optional_tool_available(command: &str) -> bool {
