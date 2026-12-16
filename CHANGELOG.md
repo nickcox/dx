@@ -9,6 +9,8 @@ are always listed under **Breaking**.
 
 ## [Unreleased]
 
+## [0.14.0] - 2026-12-16
+
 ### Upgrade from v0.13.0
 
 - Regenerate saved hooks with `dx init` from v0.14.0 and start fresh shells.
