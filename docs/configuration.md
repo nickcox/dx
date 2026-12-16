@@ -1,19 +1,18 @@
 # Configuration Reference
 
-`dx` reads settings from a TOML file and from environment variables. Every
-setting available in the file can also be set in the environment, and the
-environment wins.
+This guide describes the development checkout. If upgrading from v0.13.0,
+see the [migration notes](../CHANGELOG.md#unreleased) before changing history storage.
 
 ## Precedence
 
-When multiple sources configure the same behavior, precedence is:
+When multiple sources configure the same behaviour, precedence is:
 
 1. Command-line flags, where supported
 2. Environment variables
 3. Config file values
 4. Built-in defaults
 
-Boolean settings accept `1/0`, `true/false`, `yes/no`, and `on/off`, in any case
+Use `true` or `false` for TOML booleans. Boolean environment settings accept `1/0`, `true/false`, `yes/no`, and `on/off`, in any case
 and with surrounding whitespace ignored. [Invalid
 Values](#invalid-values) covers what happens when a setting cannot be read.
 
@@ -24,7 +23,7 @@ directory. Common locations are:
 
 - macOS: `~/Library/Application Support/dx/config.toml`
 - Linux: `${XDG_CONFIG_HOME:-~/.config}/dx/config.toml`
-- Windows: the platform application configuration directory under `dx`
+- Windows: typically `%APPDATA%\dx\config.toml`
 
 Set `DX_CONFIG` to use an explicit file:
 
@@ -77,8 +76,9 @@ Explicit config file path. An empty value is treated as unset.
 
 ### `DX_SEARCH_ROOTS`
 
-Replaces config-file search roots. The value is a platform path list, using `:`
-on Unix-like systems and `;` on Windows.
+Replaces config-file search roots if at least one non-empty entry is present.
+The value is a platform path list, using `:` on Unix-like systems and `;` on
+Windows. Empty entries are ignored.
 
 ```bash
 export DX_SEARCH_ROOTS="$HOME/code:$HOME/work"
@@ -86,7 +86,7 @@ export DX_SEARCH_ROOTS="$HOME/code:$HOME/work"
 
 ### `DX_CASE_SENSITIVE`
 
-Overrides matching case behavior. Accepted values are `1/0`, `true/false`,
+Overrides matching case behaviour. Accepted values are `1/0`, `true/false`,
 `yes/no`, and `on/off`.
 
 ```bash
@@ -105,9 +105,8 @@ after the line that runs `dx init`:
 export DX_FRECENCY=1
 ```
 
-Read when hooks are generated, so re-run `dx init` after changing it. Like every
-other boolean, an unrecognised value falls through to the default rather than
-meaning off.
+Read when hooks are generated, so re-run `dx init` after changing it. An
+unrecognised value leaves automatic detection in effect.
 
 ## Bookmark Storage
 
@@ -117,9 +116,19 @@ Explicit bookmarks TOML path.
 
 ### `XDG_DATA_HOME`
 
-When `DX_BOOKMARKS_FILE` is unset, this changes the default bookmark path to
-`$XDG_DATA_HOME/dx/bookmarks.toml`. Otherwise `dx` uses the platform data
-directory.
+`dx` uses the first available location, ignoring empty overrides:
+
+1. `DX_BOOKMARKS_FILE`
+2. `$XDG_DATA_HOME/dx/bookmarks.toml`
+3. `dx/bookmarks.toml` under the platform data directory, typically
+   `~/.local/share` on Linux, `~/Library/Application Support` on macOS or
+   `%APPDATA%` on Windows
+4. `dx/bookmarks.toml` under the system temporary directory if no data
+   directory can be determined
+
+Changing the location does not move or delete existing bookmarks. Writes can
+leave a sibling lock file, for example `bookmarks.toml.lock`. Leave it in
+place while using the store. Removing hooks does not remove saved data.
 
 ## Session Storage
 
@@ -127,10 +136,12 @@ directory.
 
 Session identifier used by back/forward stacks and recent directories. Generated
 shell hooks set it to the shell process ID when it is not already present.
+A child shell that inherits the ID shares the history. For explicit IDs, see
+[session selection across versions](scripting.md#dx-stack).
 
 ### `XDG_RUNTIME_DIR`
 
-With an absolute `XDG_RUNTIME_DIR`, `dx` stores one file per session ID in
+With an absolute `XDG_RUNTIME_DIR`, `dx` stores one JSON file per session ID in
 `$XDG_RUNTIME_DIR/dx-sessions`. The runtime directory must already exist.
 On Unix, it and `dx-sessions` must belong to the effective user and must not
 allow group or other users to write. Use a private runtime directory (`0700`),
@@ -138,7 +149,8 @@ not `/tmp`. Existing `0755` session directories and `0644` files are accepted
 if owned by the user. `dx` rejects paths containing `..` and unsafe links.
 It does not change existing permissions.
 
-If `XDG_RUNTIME_DIR` is unset or not absolute:
+If `XDG_RUNTIME_DIR` is unset or not absolute, the development checkout uses
+these locations instead of the v0.13.0 temporary `dx-sessions` directory:
 
 - Unix: `dx-sessions-<effective UID>` under the system temporary directory
   (usually `$TMPDIR` or `/tmp`). The directory must belong to the effective
@@ -167,10 +179,11 @@ Existing session JSON needs no conversion. Upgrade all writers together and
 leave `.session-*.lock` files in place. A writer waits up to two seconds for
 a busy lock. See [session locking and limitations](specs/session-stacks.md#file-replacement).
 
-The effect is that a shell's history survives well beyond the session that
-created it — reusing a `DX_SESSION` value within the week picks up where it left
-off — while abandoned sessions do not accumulate. `dx stack --clear` discards
-one session's history immediately.
+Closing a shell does not delete its history. Reusing an ID can recover old
+paths even after seven days if no sweep has removed the file. `dx stack --clear`
+clears both directions by default but retains `cwd` and can create a session
+file. It is not a data wipe. For complete removal, stop all writers first and
+check which stores belong to you, including any old temporary fallback.
 
 Each direction of a session's history is capped at 5000 entries. Beyond that the
 oldest are dropped.
@@ -179,7 +192,9 @@ oldest are dropped.
 
 ### `DX_MENU`
 
-Set to `0` to bypass interactive menu handling while keeping hooks loaded.
+Set to `0` to bypass the Rust `--menu` binding while keeping hooks loaded.
+It does not disable PowerShell `--native-menu`. Native completion also ignores
+Rust menu rows, borders, colours and debug tracing.
 
 This one is read by the generated shell hook rather than by `dx`, so it has no
 config-file equivalent.
@@ -199,8 +214,9 @@ completion. Removing them restores the captured values. PSReadLine’s
 
 Config key: `menu.max_rows`.
 
-Maximum visible candidate rows. Default: `20`. Invalid and non-positive values
-use the default.
+Maximum visible candidate rows: `1` to `65535`. A missing or out-of-range
+file value uses `20`. An invalid environment override keeps the file value
+or, if none applies, `20`.
 
 ### `DX_MENU_ITEM_MAX_LEN`
 
@@ -232,19 +248,17 @@ required. The selected item always uses the menu highlight.
 
 ### `DX_MENU_DEBUG`
 
-Enable to print menu diagnostics to stderr. Diagnostic output only, so there is
-no config-file equivalent.
+Enable to print Rust menu diagnostics to stderr. Traces can include the full
+command line, paths and session ID. Use synthetic inputs or redact traces
+before sharing. There is no config-file equivalent.
 
 ## Hook Generation Settings
 
-These values are captured when `dx init` generates hooks. Rerun initialization
-and reload the shell profile after changing them.
-
-Because `dx init` output is evaluated by shell profiles, a problem in the config
-file never stops a usable hook being emitted: `dx init` reports the problem on
-stderr and falls back to defaults. An invalid *environment* value still fails,
-so a setting you have just changed does not silently do nothing. Every other
-subcommand rejects an unreadable config file outright.
+Regenerate hooks and start a new shell after changing these settings.
+`dx init` warns and uses defaults if it cannot load the file. For applicable
+menu modes it warns and ignores invalid mappings or PowerShell keys from the
+file, but rejects invalid values supplied through the environment. Plain
+`dx init` does not validate menu mappings.
 
 ### `DX_MENU_COMMAND_MAPPINGS`
 
@@ -263,7 +277,7 @@ Valid modes are:
 - `file`: regular files only
 
 Mappings apply when hooks are generated with `--menu`, or with PowerShell's
-`--native-menu`. Invalid or duplicate entries fail initialization when they come
+`--native-menu`. Invalid or duplicate entries fail hook generation when they come
 from the environment, and are reported and ignored when they come from the config
 file.
 
@@ -291,16 +305,14 @@ dx complete paths --limit 20 project
 
 ## Invalid Values
 
-A value that cannot be understood — an unrecognised boolean, or a number that is
-not a number — is skipped rather than treated as "off" or reset to the default.
-The next source in the precedence list applies instead, so a typo in an
-environment variable leaves the config file's value in place.
+An unrecognised boolean or unparsable numeric environment override leaves the
+file value or default in effect. TOML types still matter: `case_sensitive = 1`
+is a file error even if `DX_CASE_SENSITIVE=true` is set.
 
-Numbers that are out of range or nonsensical for a setting, such as a
-`max_rows` of `0`, fall back to the built-in default from either source.
-
-`dx init` is the exception that proves the rule; see
-[Hook Generation Settings](#hook-generation-settings).
+A missing default file is fine. A missing explicit file, unreadable file or
+invalid TOML configuration stops `resolve`, `complete` and `menu`. `navigate`,
+`bookmarks` and `stack` do not load this file. A successful [hook generation](#hook-generation-settings)
+does not fix the error for subsequent commands.
 
 ## Internal Variables
 

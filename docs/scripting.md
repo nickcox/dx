@@ -1,5 +1,9 @@
 # Scripting
 
+This guide describes the development checkout. For v0.13.0, see the
+[tagged guides](https://github.com/nickcox/dx/tree/v0.13.0/docs) and the
+[session option warning](#dx-stack) before writing history.
+
 Check the exit status and read stdout according to the command and output mode.
 For `dx resolve`, only `--list` and `--json` report ambiguity on stdout.
 Plain mode reports it on stderr.
@@ -14,13 +18,13 @@ storage and shell integration. For everyday interactive use, start with the
 |---|---|
 | `0` | The command succeeded. For `dx resolve`, that means **exactly one** directory resolved. |
 | `1` | The command failed. Expect a diagnostic on stderr unless the failure is reported on stdout in a machine-readable mode or the output pipe closed. |
-| `2` | Usage error — unknown subcommand, missing argument, bad flag value. Emitted by the argument parser before `dx` runs. |
+| `2` | Usage error: unknown subcommand, missing argument, bad flag value. Emitted by the argument parser before `dx` runs. |
 
 `--list` and `--json` choose how an outcome is presented. They never change
 whether the command succeeded. An ambiguous query has not resolved to one
 directory, so it exits non-zero in every mode.
 
-If Rust reports an error when `dx` writes or flushes a command result to
+In the development checkout, if Rust reports an error when `dx` writes or flushes a command result to
 stdout, `dx` exits `1`. A broken pipe is silent. For other write or flush
 errors, `dx` tries to write one diagnostic to stderr. Partial output on stdout
 can accompany an error. This rule does not cover Clap's help, version or
@@ -40,8 +44,10 @@ separate error. It and all other resolution errors go to stderr even with
 
 ## Output Streams
 
-Keep stderr separate when capturing stdout. For example, `dx init bash
---command-not-found` prints a script on stdout and a warning on stderr.
+Keep stderr separate when capturing stdout. In the development checkout,
+`dx init bash --command-not-found` and `dx init zsh --command-not-found`
+print a script on stdout and warn on stderr that the flag is ignored.
+v0.13.0 generated command lookup handlers for both shells.
 `dx menu` can write debug traces to stderr alongside an action on stdout.
 
 For `dx resolve`, use the table below rather than testing whether stderr is
@@ -84,11 +90,11 @@ four keys. Here is one example per outcome:
 | `path` | absolute path string, or `null` |
 | `candidates` | array of path strings, or `null` |
 
-Other failures, including configuration errors and a missing explicit path
-with no name left to abbreviate, leave stdout empty and report on stderr
+Errors before output, including configuration errors and a missing explicit
+path with no name left to abbreviate, leave stdout empty and report on stderr
 even under `--json`. See [path resolution](./specs/path-resolution.md).
 
-For the three represented outcomes:
+For the three represented outcomes when output succeeds:
 
 | Query | Mode | Exit | stdout | stderr |
 |---|---|---|---|---|
@@ -110,7 +116,7 @@ malformed configuration can fail before any candidates are printed.
 
 ### Modes
 
-```bash
+```text
 dx complete paths [query]
 dx complete ancestors [query]
 dx complete frecents [query]
@@ -127,7 +133,7 @@ An array of objects, `rank` counting from 1:
 [{"path":"/home/me/projects","label":"me/projects","rank":1}]
 ```
 
-`label` is a shortened display form — the last one or two path components. It is
+`label` is a shortened display form: the last one or two path components. It is
 for showing to a person; use `path` for anything else.
 
 ### --limit
@@ -144,11 +150,13 @@ than one spelling.
 
 ## dx navigate
 
-Resolves a selector against a candidate list and prints one absolute path. The
-`up`, `back` and `forward` commands installed by `dx init` are thin wrappers
-around it, so a script can call it directly without loading the hooks.
+`dx navigate` selects and prints one absolute path. It does not change the
+shell directory or update history. The `back` and `forward` hooks preview a
+`dx stack` step, change directory and apply the step. They call `dx navigate`
+first only when selecting a target. For example, `dx navigate up` prints the
+nearest ancestor if there is one.
 
-```bash
+```text
 dx navigate up [selector]
 dx navigate back [selector] [--session ID]
 dx navigate forward [selector] [--session ID]
@@ -156,9 +164,10 @@ dx navigate forward [selector] [--session ID]
 
 The selector grammar is shared with every command that takes one:
 
-- Omitted — the first candidate.
-- A positive integer — the Nth candidate, counting from 1.
-- Anything else — the closest match, ranked exact path, then exact basename,
+- Omitted or empty: the first candidate.
+- A positive integer: the Nth candidate, counting from 1. Zero and numeric
+  indices too large to represent fail rather than becoming text queries.
+- Text: the closest match, ranked exact path, then exact basename,
   then path prefix, then basename prefix, then substring. Existing candidate
   order breaks ties.
 
@@ -169,13 +178,19 @@ are no candidates, the index is out of range, or nothing matches.
 
 Inspects and edits the current session's directory history.
 
-A non-blank `--session ID` overrides `DX_SESSION`. Blank IDs are ignored.
-You can put `--session ID` before or after `push`, `back` or `forward`,
+**For compatibility with v0.13.0, put `--session ID` once, after `push`,
+`back` or `forward`**, as in `dx stack back --session abc --preview`.
+v0.13.0 ignores the parent option for these steps and can change the history
+named by `DX_SESSION` instead. For listing and clearing, use the parent
+option, as in `dx stack --session abc --list`.
+
+In the development checkout a non-blank `--session ID` overrides `DX_SESSION`.
+Blank IDs are ignored. You can put `--session ID` before or after `push`, `back` or `forward`,
 including when using `--preview`. If the two positions specify different
 non-blank IDs, `dx stack` writes a diagnostic to stderr and exits with status
 `1` without accessing either session.
 
-```bash
+```text
 dx stack [--session ID] --list [--direction back|forward|both] [--json]
 dx stack [--session ID] --clear [--direction back|forward|both]
 dx stack [--session ID] push <path> [--session ID]
@@ -185,6 +200,8 @@ dx stack [--session ID] forward [--target PATH] [--preview] [--session ID]
 
 `--list --json` emits the same array shape as `dx complete`, byte for byte.
 `--preview` prints where the move would land without performing it.
+`--clear` retains the current path and can create a file. See [history
+retention and migration](configuration.md#session-storage).
 
 `--target` selects an absolute path in the requested direction. Only stack
 listing and clearing accept `--direction both`, not `dx complete stack`.
@@ -196,7 +213,11 @@ rather than three entries; inspection wants what is actually stored.
 
 ## dx bookmarks
 
-```bash
+Names use one or more ASCII letters, digits, hyphens or underscores. `add`
+**replaces an existing name without prompting**. Check `dx bookmarks list`
+first. Omitting the path saves the current directory.
+
+```text
 dx bookmarks [list] [--json]
 dx bookmarks add <name> [path] [--json]
 dx bookmarks remove <name> [--json]
@@ -219,9 +240,9 @@ you whether you dropped a live bookmark or one that had already gone stale.
 
 ## Sessions
 
-Back, forward and recent directories are scoped to a session id, taken from
-`--session` or the `DX_SESSION` environment variable. Generated hooks set it to
-the shell's process id.
+Back, forward and recent directories use [the selected session](#dx-stack).
+Hooks preserve an inherited `DX_SESSION`, so nested shells can share history.
+When it is unset, hooks use the shell's process ID.
 
 The two families differ when no session is set, deliberately:
 
@@ -242,28 +263,36 @@ change with the hooks. Do not depend on them in scripts.
 
 ## Worked Examples
 
-Resolve with a fallback, using only the exit code:
+These Bash scripts expect one query as `$1`. Put flags before `--` so a
+query like `--help` is treated as input. The plain path examples assume
+ordinary single-line paths. Use `builtin cd` to avoid invoking a hook.
+
+Fall back to home on **any** failure, including ambiguity or a config error:
 
 ```bash
-target=$(dx resolve "$1" 2>/dev/null) || target=$HOME
-cd "$target" || exit 1
+target=$(dx resolve -- "$1") || target=$HOME
+builtin cd -- "$target" || exit 1
 ```
 
-Take the first completion candidate:
+Print the first completion candidate if present. This requires `jq`.
+Check `dx` succeeded before parsing its output:
 
 ```bash
-dx complete paths "$1" --json --limit 1 | jq -r '.[0].path // empty'
+results=$(dx complete paths --json --limit 1 -- "$1") || exit 1
+jq -r '.[0].path // empty' <<<"$results" || exit 1
 ```
 
-Tell ambiguity from a hard failure without `jq`:
+Show possible matches without `jq`. Non-empty output on failure means
+ambiguity only if output delivery succeeded. Never use it as a destination:
 
 ```bash
-if out=$(dx resolve "$1" --list 2>/dev/null); then
-  cd "$out"
-elif [ -n "$out" ]; then
-  printf 'ambiguous, candidates were:\n%s\n' "$out" >&2
+if out=$(dx resolve --list -- "$1"); then
+  builtin cd -- "$out" || exit 1
 else
-  printf 'could not resolve: %s\n' "$1" >&2
+  if [ -n "$out" ]; then
+    printf 'possible matches (output may be incomplete):\n%s\n' "$out" >&2
+  fi
+  exit 1
 fi
 ```
 

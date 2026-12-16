@@ -11,15 +11,37 @@ are always listed under **Breaking**.
 
 ### Breaking
 
-- `dx init zsh` now warns and ignores `--command-not-found`, leaving existing
-  handlers unchanged. The old handler could record a directory change that
-  only happened in a subshell. Remove the flag, start a new shell and use
-  explicit `cd` for abbreviated paths.
+- `dx init bash` and `dx init zsh` now warn and ignore `--command-not-found`,
+  leaving existing handlers unchanged. The old handlers could record a change
+  that only happened in a subshell. Remove the flag and use explicit `cd`.
+- `dx stack` now honours `--session` before `push`, `back` and `forward` and
+  rejects conflicting non-blank IDs. v0.13.0 ignores the option in that
+  position and can change `DX_SESSION` history instead. For both versions,
+  specify the ID once **after** the subcommand. For `--list` and `--clear`,
+  use `dx stack --session ID --list` or `dx stack --session ID --clear`.
+- Without an absolute `XDG_RUNTIME_DIR`, history starts fresh in a private
+  [fallback location](docs/configuration.md#xdg_runtime_dir). The old temporary
+  `dx-sessions` directory is not migrated or deleted. It may still expose
+  paths to other users. Unsafe storage can now prevent history recording.
+- Explicit prefixes such as `./` now restrict resolution and path completion
+  to the named location. Use `pr/dx` rather than `./pr/dx` to search other roots.
 - Rust callers with exhaustive matches must add arms for these new variants
   or use a wildcard arm:
   - `dx::cli::CliError`: `UnsafeHookPath`, `InvalidHookCommand` and
     `ConflictingStackSessions`.
   - `dx::stacks::storage::StorageError`: `LockSession { .. }`.
+
+### Upgrade from v0.13.0
+
+- The release and this checkout both report `0.13.0`. Check where the binary
+  came from, not just `dx --version`. Regenerate hooks with the new binary
+  and start fresh shells. The release lacks the new Fish `__dx_fish_cd` helper.
+- Upgrade all writers together. Existing session JSON needs no conversion,
+  but older writers ignore the new locks. Leave session and bookmark lock
+  files in place. Stop writers before reviewing old files for removal.
+  `dx stack --clear` retains the current directory.
+- Check exit status before using output. A [write or flush failure](docs/scripting.md#exit-codes)
+  can now return `1` after a bookmark or history change has been saved.
 
 ## [0.13.0] - 2026-08-02
 
@@ -68,8 +90,8 @@ are always listed under **Breaking**.
   `cdr` is unaffected. `DX_FRECENCY` forces the decision either way.
 - One vocabulary for history direction throughout. `dx stack back` and
   `dx stack forward` replace `undo` and `redo`, and `--direction` takes
-  `back|forward|both` on both `dx stack` and `dx complete stack`, matching the
-  `back` and `forward` commands the shell integration installs. Every generated
+  `back|forward` on `dx complete stack`. Only `dx stack --list` and
+  `dx stack --clear` also accept `both`. Every generated
   hook previously carried a conversion from one spelling to the other; those are
   gone.
 - `dx complete` no longer accepts `--list` as an alias for `--limit`. It was a
