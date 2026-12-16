@@ -18,30 +18,49 @@ pub fn temp_dir(label: &str) -> TempDir {
         .expect("create temporary directory")
 }
 
-/// Keep the fixture alive across commands in the same test, without changing
-/// the test process's environment. Callers can override individual paths.
+/// Shells need the built dx and the host's shell tools.
 pub fn command(program: impl AsRef<std::ffi::OsStr>) -> Command {
-    thread_local! {
-        static FIXTURE: TempDir = {
-            let dir = temp_dir("child");
-            std::fs::write(dir.path().join("config.toml"), "").unwrap();
-            dir
-        };
-    }
-    let mut child = Command::new(program);
+    let mut child = fixture_command(program);
     let binary = dx_bin();
     let path = std::env::var_os("PATH").unwrap_or_default();
     let paths =
         std::iter::once(binary.parent().unwrap().to_owned()).chain(std::env::split_paths(&path));
     child.env("PATH", std::env::join_paths(paths).expect("join PATH"));
+    child
+}
+
+// Stateful tests must supply their own paths if a thread runs several tests.
+fn fixture_command(program: impl AsRef<std::ffi::OsStr>) -> Command {
+    thread_local! {
+        static FIXTURE: TempDir = {
+            let dir = temp_dir("child");
+            std::fs::write(dir.path().join("config.toml"), "").unwrap();
+            std::fs::create_dir(dir.path().join("cwd")).unwrap();
+            std::fs::create_dir(dir.path().join("bin")).unwrap();
+            dir
+        };
+    }
+    let mut child = Command::new(program);
     for (key, _) in std::env::vars_os() {
-        if key.to_string_lossy().starts_with("DX_") {
+        let key_bytes = key.as_encoded_bytes();
+        if key_bytes.starts_with(b"DX_")
+            || (cfg!(windows)
+                && key_bytes
+                    .get(..3)
+                    .is_some_and(|s| s.eq_ignore_ascii_case(b"DX_")))
+        {
             child.env_remove(key);
         }
     }
     FIXTURE.with(|dir| {
         let root = dir.path();
         child
+            .current_dir(root.join("cwd"))
+            .env(
+                "PATH",
+                std::env::join_paths([root.join("bin")]).expect("fixture PATH"),
+            )
+            .env_remove("CDPATH")
             .env("HOME", root)
             .env("USERPROFILE", root)
             .env("XDG_RUNTIME_DIR", root)
@@ -56,7 +75,7 @@ pub fn command(program: impl AsRef<std::ffi::OsStr>) -> Command {
 }
 
 pub fn dx() -> Command {
-    command(dx_bin())
+    fixture_command(dx_bin())
 }
 
 pub fn assert_same_path(actual: impl AsRef<Path>, expected: impl AsRef<Path>) {

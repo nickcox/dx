@@ -38,6 +38,7 @@ fn lookup(shell: &str, token: &str, setup: Setup, status: i32, destination: Opti
 
     let mut cmd = common::command(shell);
     cmd.current_dir(&start)
+        .env("DX_TEST_BIN", common::dx_bin().parent().unwrap())
         .env("ZDOTDIR", &root)
         .env("XDG_RUNTIME_DIR", &root)
         .env("DX_SESSION", "lookup")
@@ -56,12 +57,14 @@ fn lookup(shell: &str, token: &str, setup: Setup, status: i32, destination: Opti
                 ":"
             };
             format!(
-                r#"compdef() {{ :; }}; {before}; source ./hook || exit 1; {token}; printf '%s:%s' "$?" "$PWD""#
+                r#"PATH="$DX_TEST_BIN"; unset CDPATH; compdef() {{ :; }}; {before}; source ./hook || exit 1; {token}; printf '%s:%s' "$?" "$PWD""#
             )
         }
         "fish" => {
             cmd.arg("-Nc");
-            format!(r#"source ./hook; or exit 1; {token}; printf '%s:%s' $status "$PWD""#)
+            format!(
+                r#"set -gx PATH "$DX_TEST_BIN"; set -e CDPATH; source ./hook; or exit 1; {token}; printf '%s:%s' $status "$PWD""#
+            )
         }
         _ => unreachable!(),
     };

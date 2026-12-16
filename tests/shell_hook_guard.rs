@@ -57,6 +57,8 @@ fn bash_preserves_existing_handler_and_does_not_record_unknown_commands() {
         command_not_found_handle() { printf 'original:%s' "$1"; return 42; }
         source ./dx-generated-bash.sh
         dx() { echo "$*" >> calls; printf '%s\n' "$PWD"; }
+        PATH=$PWD
+        unset CDPATH
         dx-unknown-directory
     "#;
     let output = run_shell("bash", script, temp.path());

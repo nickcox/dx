@@ -530,21 +530,31 @@ mod tests {
         ]
     }
 
+    fn golden_path(name: &str) -> std::path::PathBuf {
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("src/hooks/goldens")
+            .join(name)
+    }
+
+    #[test]
+    #[ignore = "explicit golden regeneration only"]
+    fn regenerate_hook_goldens() {
+        assert_eq!(
+            std::env::var("DX_UPDATE_GOLDENS").as_deref(),
+            Ok("1"),
+            "set DX_UPDATE_GOLDENS=1 to overwrite checked-in scripts"
+        );
+        for (name, script) in golden_cases() {
+            std::fs::write(golden_path(name), script).expect("write golden script");
+        }
+    }
+
     /// Compares one generated script against its checked-in golden.
     ///
     /// Mismatches are collected rather than panicking, so a single run reports
     /// every difference instead of stopping at the first.
     fn check_golden(name: &str, actual: &str, mismatches: &mut Vec<String>) {
-        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("src/hooks/goldens")
-            .join(name);
-
-        if std::env::var_os("DX_UPDATE_GOLDENS").is_some() {
-            std::fs::write(&path, actual).expect("write golden script");
-            return;
-        }
-
-        match std::fs::read_to_string(&path) {
+        match std::fs::read_to_string(golden_path(name)) {
             Ok(expected) if expected == actual => {}
             Ok(_) => mismatches.push(name.to_owned()),
             Err(error) => mismatches.push(format!("{name} ({error})")),
@@ -561,7 +571,7 @@ mod tests {
         assert!(
             mismatches.is_empty(),
             "generated scripts differ from src/hooks/goldens: {}\n\
-             regenerate with `DX_UPDATE_GOLDENS=1 cargo test` and review with `git diff`",
+             regenerate with `DX_UPDATE_GOLDENS=1 cargo test --lib regenerate_hook_goldens -- --ignored` and review with `git diff`",
             mismatches.join(", "),
         );
     }

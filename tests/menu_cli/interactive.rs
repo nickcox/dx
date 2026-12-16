@@ -7,6 +7,23 @@ use std::process::Command;
 use super::common;
 use super::support::*;
 
+#[test]
+fn dx_defaults_to_empty_fixture_directories_for_cwd_and_path() {
+    let child = dx();
+    let cwd = child.get_current_dir().expect("explicit fixture cwd");
+    let path = child
+        .get_envs()
+        .find_map(|(key, value)| (key == "PATH").then_some(value))
+        .flatten()
+        .expect("explicit fixture PATH");
+    let paths: Vec<_> = std::env::split_paths(path).collect();
+    assert_eq!(paths.len(), 1);
+    for dir in [cwd, paths[0].as_path()] {
+        assert!(dir.is_absolute());
+        assert!(fs::read_dir(dir).unwrap().next().is_none());
+    }
+}
+
 // --- 5.3 Completion-context interactivity contracts ---
 // These verify the structural contracts behind interactive behaviour. Driving the
 // menu through a real pty is possible — answer the cursor-position query
