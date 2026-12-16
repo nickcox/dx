@@ -21,7 +21,7 @@ __dx_try_menu() {
       __dx_ch="${__dx_rest:__dx_i:1}"
       if (( __dx_escape )); then
         case "$__dx_ch" in
-          '"'|'\\'|'/') __dx_out+="$__dx_ch" ;;
+          '"'|\\|'/') __dx_out+="$__dx_ch" ;;
           *) return 1 ;;
         esac
         __dx_escape=0

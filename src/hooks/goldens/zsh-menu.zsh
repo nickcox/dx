@@ -1212,7 +1212,7 @@ __dx_menu_widget() {
     __dx_ch="${__dx_rest[__dx_i]}"
     if (( __dx_escape )); then
       case "$__dx_ch" in
-        '"'|'\\'|'/') __dx_value+="$__dx_ch" ;;
+        '"'|\\|'/') __dx_value+="$__dx_ch" ;;
         *) zle expand-or-complete; return ;;
       esac
       __dx_escape=0
