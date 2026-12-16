@@ -15,6 +15,11 @@ are always listed under **Breaking**.
   handlers unchanged. The old handler could record a directory change that
   only happened in a subshell. Remove the flag, start a new shell and use
   explicit `cd` for abbreviated paths.
+- Rust callers with exhaustive matches must add arms for these new variants
+  or use a wildcard arm:
+  - `dx::cli::CliError`: `UnsafeHookPath`, `InvalidHookCommand` and
+    `ConflictingStackSessions`.
+  - `dx::stacks::storage::StorageError`: `LockSession { .. }`.
 
 ## [0.13.0] - 2026-08-02
 
