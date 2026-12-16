@@ -158,7 +158,7 @@ fn resolve_checks_the_selected_directory_only_in_hook_mode() {
 #[test]
 fn frecents_requires_one_intact_provider_record() {
     use std::os::unix::fs::PermissionsExt;
-    let tmp = common::temp_dir("provider");
+    let tmp = common::path_temp_dir("provider");
     let bin = tmp.path().join("zoxide");
     fs::write(
         &bin,

@@ -362,11 +362,9 @@ fn complete_recents_missing_session_returns_empty_and_zero() {
 #[test]
 fn complete_frecents_without_zoxide_returns_empty() {
     let temp = common::temp_dir("complete-frecents-empty");
-    let empty_path = common::temp_dir("complete-empty-path");
 
     let output = common::dx()
         .args(["complete", "frecents", "proj"])
-        .env("PATH", empty_path.path())
         .current_dir(temp.path())
         .output()
         .expect("run frecents");
