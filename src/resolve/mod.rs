@@ -1,6 +1,9 @@
-//! Turns an abbreviated query into one directory. Bookmarks, the session stack
-//! and search roots are consulted in a fixed precedence order, and an ambiguous
-//! query is an error rather than a guess.
+//! [`Resolver::resolve`] looks for a directory on the filesystem first. For a
+//! plain query, it checks for an exact bookmark only if no directory matches.
+//! Multiple distinct matches return [`ResolveError::Ambiguous`].
+//!
+//! Use [`Resolver::with_bookmarks`] with your own [`BookmarkSource`] to supply
+//! exact matches for resolution and prefix matches for completion.
 pub mod abbreviation;
 mod bookmarks;
 mod completion;

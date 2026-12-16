@@ -1,6 +1,10 @@
-//! Candidate sources behind `dx complete` and the menu — filesystem prefixes,
-//! ancestors, frecency, recents and the session stack — plus the selector
-//! grammar and the plain/JSON output formats the shell hooks consume.
+//! Candidate sources for `dx complete` and the menu, candidate selection and
+//! plain text and JSON output for shell hooks.
+//!
+//! [`complete_frecents`] requires a provider that callers outside this crate
+//! cannot supply. For menu results from the built-in zoxide provider, call
+//! [`crate::menu::source_candidates_with_meta`] with
+//! `MenuMode::completion(CompletionMode::Frecents)`. This applies menu filtering.
 pub mod ancestors;
 pub mod filesystem;
 pub mod filter;
