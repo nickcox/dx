@@ -6,8 +6,7 @@ jump there with `cd pr/dx`, use directory history and complete paths.
 Try the [Quickstart](./docs/quickstart.md) or see [Scripting](./docs/scripting.md)
 for output formats and exit codes.
 
-These guides describe this checkout, not [v0.13.0](https://github.com/nickcox/dx/tree/v0.13.0/docs).
-Both can report 0.13.0. Check the [changelog](./CHANGELOG.md) before upgrading,
+Read the [v0.14.0 upgrade notes](./CHANGELOG.md#upgrade-from-v0130) before upgrading,
 particularly if you share history or script `dx stack`.
 
 <p align="center">

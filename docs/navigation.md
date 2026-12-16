@@ -2,7 +2,6 @@
 
 Without a hook, `dx resolve` prints a destination. The [shell integration](./shell-setup.md)
 changes directory and tries to record the move in the session history.
-These examples describe this checkout, not the [v0.13.0 release](https://github.com/nickcox/dx/tree/v0.13.0/docs).
 
 ## Path Resolution
 
@@ -155,7 +154,7 @@ The hook tries to record successful changes under `DX_SESSION`. Shells that
 inherit the same ID share history. Recording can fail silently even when the
 move succeeds. Check `dx stack --list` for errors and a non-zero exit status;
 see [Session Storage](./configuration.md#session-storage) and the
-[upgrade notes](../CHANGELOG.md) if entries seem to be missing.
+[upgrade notes](../CHANGELOG.md#upgrade-from-v0130) if entries seem to be missing.
 
 ```text
 back

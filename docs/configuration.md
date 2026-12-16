@@ -1,7 +1,7 @@
 # Configuration Reference
 
-This guide describes the development checkout. If upgrading from v0.13.0,
-see the [migration notes](../CHANGELOG.md#unreleased) before changing history storage.
+If upgrading from v0.13.0,
+see the [migration notes](../CHANGELOG.md#upgrade-from-v0130) before changing history storage.
 
 ## Precedence
 
@@ -149,7 +149,7 @@ not `/tmp`. Existing `0755` session directories and `0644` files are accepted
 if owned by the user. `dx` rejects paths containing `..` and unsafe links.
 It does not change existing permissions.
 
-If `XDG_RUNTIME_DIR` is unset or not absolute, the development checkout uses
+If `XDG_RUNTIME_DIR` is unset or not absolute, v0.14.0 uses
 these locations instead of the v0.13.0 temporary `dx-sessions` directory:
 
 - Unix: `dx-sessions-<effective UID>` under the system temporary directory

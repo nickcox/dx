@@ -9,6 +9,14 @@ are always listed under **Breaking**.
 
 ## [Unreleased]
 
+### Upgrade from v0.13.0
+
+- Regenerate saved hooks with `dx init` from v0.14.0 and start fresh shells.
+- Upgrade all writers together. Existing session JSON needs no conversion,
+  but older writers ignore the new locks. Leave session and bookmark lock
+  files in place. Stop writers before reviewing old files for removal.
+  `dx stack --clear` retains the current directory.
+
 ### Breaking
 
 - `dx init bash` and `dx init zsh` now warn and ignore `--command-not-found`,
@@ -20,27 +28,37 @@ are always listed under **Breaking**.
   specify the ID once **after** the subcommand. For `--list` and `--clear`,
   use `dx stack --session ID --list` or `dx stack --session ID --clear`.
 - Without an absolute `XDG_RUNTIME_DIR`, history starts fresh in a private
-  [fallback location](docs/configuration.md#xdg_runtime_dir). The old temporary
+  [fallback location](https://github.com/nickcox/dx/blob/v0.14.0/docs/configuration.md#xdg_runtime_dir). The old temporary
   `dx-sessions` directory is not migrated or deleted. It may still expose
   paths to other users. Unsafe storage can now prevent history recording.
 - Explicit prefixes such as `./` now restrict resolution and path completion
   to the named location. Use `pr/dx` rather than `./pr/dx` to search other roots.
-- The previous Rust module paths have been removed. `dx::run() -> i32` is
-  the only documented Rust entry point. `dx::internal` is unsupported and
-  exists only for the project's tests and benchmarks. Use the `dx` CLI for
-  automation.
-
-### Upgrade from v0.13.0
-
-- The release and this checkout both report `0.13.0`. Check where the binary
-  came from, not just `dx --version`. Regenerate hooks with the new binary
-  and start fresh shells. The release lacks the new Fish `__dx_fish_cd` helper.
-- Upgrade all writers together. Existing session JSON needs no conversion,
-  but older writers ignore the new locks. Leave session and bookmark lock
-  files in place. Stop writers before reviewing old files for removal.
-  `dx stack --clear` retains the current directory.
-- Check exit status before using output. A [write or flush failure](docs/scripting.md#exit-codes)
+- PowerShell menu mappings can no longer distinguish command names by case.
+  Remove duplicates such as `git` and `Git` before regenerating hooks.
+- A [write or flush failure](https://github.com/nickcox/dx/blob/v0.14.0/docs/scripting.md#exit-codes)
   can now return `1` after a bookmark or history change has been saved.
+  Check the result before retrying.
+
+### Added
+
+- PowerShell navigation commands and aliases now include help and examples.
+  Try `Get-Help Set-DxLocation -Examples`.
+
+### Fixed
+
+- Shell hooks reject ambiguous or incomplete path output rather than jumping
+  to the wrong directory. PowerShell treats wildcard characters literally
+  and records visits only after successful jumps.
+- Bash, Zsh and Fish preserve native `cd` lookup and symlink behaviour when
+  resolving abbreviations and parent directories.
+- Concurrent bookmark and session updates no longer overwrite each other.
+  Cleanup preserves active histories, and bookmark pruning stops if a target
+  cannot be inspected.
+- Menus count distinct eligible destinations and complete only the current
+  argument of mapped commands. Fish preserves quoted paths, cursor position
+  and multiline input. Bash and Zsh handle escaped backslashes.
+- PowerShell native completion respects configured menu limits and live
+  environment overrides, and skips disabled frecent commands.
 
 ## [0.13.0] - 2026-08-02
 

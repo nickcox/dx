@@ -8,8 +8,7 @@ Choose one completion mode for `dx init`:
 | `--menu` (Rust TUI) | Bash, Zsh, Fish or PowerShell on Unix | Binds Tab by default |
 | `--native-menu` | PowerShell on Windows or Unix | Keeps existing bindings |
 
-This guide describes the current checkout. See also the
-[v0.13.0 guide](https://github.com/nickcox/dx/blob/v0.13.0/docs/menu.md) and
+See also the
 [Configuration Reference](./configuration.md).
 
 ## Enable Menu Mode
@@ -131,7 +130,7 @@ Mapping syntax is `<command>=<mode>,...`.
 Mappings are captured in generated hook code. Changing the variable without
 rerunning `dx init <shell> --menu` or `dx init pwsh --native-menu` does not
 update active bindings. Invalid or duplicate environment entries make menu
-initialisation fail. On this checkout `dx init` warns and ignores invalid
+initialisation fail. `dx init` warns and ignores invalid
 `menu.command_mappings` in the configuration file instead.
 
 Native PowerShell mappings register against `Path`, then `LiteralPath`, then the

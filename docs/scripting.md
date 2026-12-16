@@ -1,6 +1,6 @@
 # Scripting
 
-This guide describes the development checkout. For v0.13.0, see the
+For v0.13.0, see the
 [tagged guides](https://github.com/nickcox/dx/tree/v0.13.0/docs) and the
 [session option warning](#dx-stack) before writing history.
 
@@ -24,7 +24,7 @@ storage and shell integration. For everyday interactive use, start with the
 whether the command succeeded. An ambiguous query has not resolved to one
 directory, so it exits non-zero in every mode.
 
-In the development checkout, if Rust reports an error when `dx` writes or flushes a command result to
+If `dx` encounters an error writing or flushing a command result to
 stdout, `dx` exits `1`. A broken pipe is silent. For other write or flush
 errors, `dx` tries to write one diagnostic to stderr. Partial output on stdout
 can accompany an error. This rule does not cover Clap's help, version or
@@ -44,7 +44,7 @@ separate error. It and all other resolution errors go to stderr even with
 
 ## Output Streams
 
-Keep stderr separate when capturing stdout. In the development checkout,
+Keep stderr separate when capturing stdout. In v0.14.0,
 `dx init bash --command-not-found` and `dx init zsh --command-not-found`
 print a script on stdout and warn on stderr that the flag is ignored.
 v0.13.0 generated command lookup handlers for both shells.
@@ -184,7 +184,7 @@ v0.13.0 ignores the parent option for these steps and can change the history
 named by `DX_SESSION` instead. For listing and clearing, use the parent
 option, as in `dx stack --session abc --list`.
 
-In the development checkout a non-blank `--session ID` overrides `DX_SESSION`.
+In v0.14.0 a non-blank `--session ID` overrides `DX_SESSION`.
 Blank IDs are ignored. You can put `--session ID` before or after `push`, `back` or `forward`,
 including when using `--preview`. If the two positions specify different
 non-blank IDs, `dx stack` writes a diagnostic to stderr and exits with status

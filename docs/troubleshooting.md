@@ -1,9 +1,7 @@
 # Troubleshooting
 
-These checks describe this checkout. Both it and the
-[v0.13.0 release](https://github.com/nickcox/dx/tree/v0.13.0/docs) print
-`dx 0.13.0`. Check where you got the executable and use its own `dx init`
-output, not a hook copied from another build.
+Check `dx --version` and use that executable’s `dx init` output, not a hook
+copied from another build.
 
 ## `dx` Runs but Navigation Commands Are Missing
 
@@ -29,8 +27,8 @@ From a directory containing a unique `projects/dx` match, compare
 starting directory, search roots and any configuration error first.
 
 If the CLI finds the right path but `cd` does not, inspect the definition
-above. A function named `cd` is not necessarily the dx wrapper. On this
-checkout the Bash, Zsh and Fish definitions use `dx --hook-path resolve`.
+above. A function named `cd` is not necessarily the dx wrapper. In v0.14.0
+the Bash, Zsh and Fish definitions use `dx --hook-path resolve`.
 PowerShell's `cd` should point to `Set-DxLocation`.
 
 Native directory matches can take precedence. Fish can also call a saved
@@ -127,7 +125,7 @@ exit is not an empty stack. A directory change can succeed even if the hook
 silently failed to record it.
 
 - Check [session directory ownership and permissions](./configuration.md#xdg_runtime_dir).
-  This checkout uses new fallback locations. It does not migrate or remove
+  v0.14.0 uses new fallback locations. It does not migrate or remove
   old v0.13.0 fallback history. Upgrade all writers together.
 - If the error identifies [corrupt session JSON](./specs/session-stacks.md#session-data),
   stop shells writing to that session and move only the affected JSON file
@@ -164,7 +162,7 @@ override resumes default file lookup, which can find another broken file.
 In a disposable shell, point `DX_CONFIG` at a new, empty TOML file to test
 without file settings. Other environment overrides still apply.
 
-On this checkout `resolve`, `complete` and `menu` can fail on a bad file
+`resolve`, `complete` and `menu` can fail on a bad file
 while `init` warns and continues. A successful `dx stack --list` does not
 validate the configuration. See [Configuration Reference](./configuration.md).
 

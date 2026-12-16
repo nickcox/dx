@@ -4,9 +4,7 @@
 `dx --help` works in a new shell, then add **one** of the examples for your
 shell to its startup file. Start a fresh shell to test it.
 
-These instructions describe this checkout. The [v0.13.0 release](https://github.com/nickcox/dx/tree/v0.13.0/docs)
-can report the same version number but generates different hooks. After an
-upgrade, regenerate any saved hook files or start a new shell if your profile
+After an upgrade, regenerate any saved hook files or start a new shell if your profile
 runs `dx init` directly.
 
 ## Initialization Options
@@ -19,7 +17,7 @@ runs `dx init` directly.
 | `--command-not-found` | Try path-like unknown commands in Fish or PowerShell |
 
 Choose at most one menu flag. In Fish and PowerShell you can add
-`--command-not-found` with or without a menu. On this checkout Bash and Zsh
+`--command-not-found` with or without a menu. Bash and Zsh
 warn and ignore that flag. v0.13.0 generated handlers, but changes in the
 handler's subshell do not change the parent shell's directory.
 
@@ -116,7 +114,7 @@ Invoke-Expression ((& dx init pwsh --menu --command-not-found | Out-String))
 3. Type `cd ` followed by part of a directory name and try completion.
    Navigation can work even if completion failed to load.
 
-In PowerShell on this checkout, try `Get-Help Set-DxLocation -Examples`.
+In PowerShell, try `Get-Help Set-DxLocation -Examples`.
 If any check fails, see [Troubleshooting](./troubleshooting.md).
 
 ## What Gets Installed
@@ -144,7 +142,7 @@ bookmarks whose names start with what you typed, after filesystem candidates.
 ## Loading Alongside Other `cd` Wrappers
 
 Avoid giving two tools the same command. A later wrapper can replace `dx`'s
-`cd`. Loading `dx` last is not always enough: on this checkout Fish saves
+`cd`. Loading `dx` last is not always enough: Fish saves
 and tries the previous `cd` function, which may resolve a different directory.
 
 ### Why this is safe for zoxide
@@ -214,7 +212,7 @@ removing the binary requires deleting bookmarks, settings or history.
 If you also want to remove data, first identify your own files using the
 [Configuration Reference](./configuration.md) and back up anything you need.
 Check overrides before acting. Never delete a shared temporary directory.
-This checkout does not migrate or remove the old v0.13.0 fallback history
+v0.14.0 does not migrate or remove the old v0.13.0 fallback history
 when switching to [private session storage](configuration.md#xdg_runtime_dir).
 
 ## Related Guides

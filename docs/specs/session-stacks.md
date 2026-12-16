@@ -1,7 +1,7 @@
 # Session history
 
-How `dx stack` records visits in the development checkout. See the
-[upgrade notes](../../CHANGELOG.md#unreleased) for differences from v0.13.0.
+How `dx stack` records visits in v0.14.0. See the
+[upgrade notes](../../CHANGELOG.md#upgrade-from-v0130) for differences from v0.13.0.
 
 ## Storage directory
 
@@ -10,11 +10,11 @@ Stack writes create `dx-sessions` under an absolute `XDG_RUNTIME_DIR`. Otherwise
 ## Session identity
 
 For scripts that also run on v0.13.0, use `dx stack push --session 123 /src`
-and put the option once after `back` or `forward` too. The release ignores
+and put the option once after `back` or `forward` too. v0.13.0 ignores
 an ID before these subcommands and can use `DX_SESSION` instead. For listing
 and clearing, use `dx stack --session 123 --list` or `dx stack --session 123 --clear`.
 
-In the development checkout, `dx stack --session 123 push /src` and `dx stack push /src --session 123` both use `123.json`. The same rule applies to `back` and `forward`, including `--preview`. A non-blank explicit ID takes priority over `DX_SESSION`. If both positions specify different non-blank IDs, the command fails before accessing either file. Use ASCII letters, digits, hyphens and underscores. Stack commands fail without an ID rather than guessing the parent process.
+In v0.14.0, `dx stack --session 123 push /src` and `dx stack push /src --session 123` both use `123.json`. The same rule applies to `back` and `forward`, including `--preview`. A non-blank explicit ID takes priority over `DX_SESSION`. If both positions specify different non-blank IDs, the command fails before accessing either file. Use ASCII letters, digits, hyphens and underscores. Stack commands fail without an ID rather than guessing the parent process.
 
 ## Session data
 
