@@ -155,7 +155,7 @@ fn check_menu_limits() {
         let two = query(None, 2);
         assert_eq!(two.paths, [first.clone(), second.clone()]);
         assert!(!two.has_more);
-        let refined = query(Some(&first.to_string_lossy()), 1);
+        let refined = query(Some(&root.join("match-").to_string_lossy()), 1);
         assert_eq!(refined.paths, std::slice::from_ref(&first));
         assert!(!refined.has_more);
     }
