@@ -26,12 +26,11 @@ configured external root in both resolution and completion.
 
 ### One segment, one level
 
-This is the rule everything else builds on: **each `/`-separated piece of your
-query matches exactly one level of directory.** `pr/dx` means "a directory whose
-name starts with `pr`, containing one whose name starts with `dx`".
+**Each `/`-separated segment of your query matches exactly one directory
+level.** `pr/dx` means "a directory whose name starts with `pr`, containing
+one whose name starts with `dx`".
 
-The consequence is worth stating outright, because it is easy to trip over: a
-query with no separator only matches directories sitting *directly* inside a
+A query with no separator only matches directories *directly* inside a
 search root. `dx` on its own will not find `projects/dx`, however unique that
 name is. Use `pr/dx` to include the level in between.
 
@@ -264,8 +263,6 @@ If you created `work` above, remove it with `dx bookmarks remove work`.
 ```
 
 ### Resolution and completion
-
-The two behave differently, on purpose:
 
 - **Resolution** requires an exact bookmark name. `cd work` reaches the `work`
   bookmark only when higher-priority direct and abbreviation matches do not
