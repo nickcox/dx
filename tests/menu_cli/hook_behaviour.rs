@@ -111,7 +111,7 @@ fn hook_scripts_contain_fallback_on_noop() {
         "fish menu should fall back to commandline -f complete"
     );
     assert!(
-        fish_out.contains("if test \"$action\" = \"cancel\""),
+        fish_out.contains(r#""action":"cancel""#),
         "fish menu should treat cancel as handled without native fallback"
     );
     assert!(
@@ -210,13 +210,12 @@ fn hook_scripts_apply_replace_action_contract() {
     let fish_out = String::from_utf8_lossy(&fish.stdout);
     assert!(fish_out.contains("replaceStart"));
     assert!(fish_out.contains("replaceEnd"));
-    assert!(fish_out.contains("set -l terminal (string replace -r '.*\\\"terminal\\\":\\\"([^\\\"[:space:]]+)\\\".*' '$1' -- \"$json\")"));
-    assert!(fish_out.contains("if test \"$terminal\" != \"clean\" -a \"$terminal\" != \"dirty\""));
+    assert!(fish_out.contains(r#""terminal":"(clean|dirty)""#));
     assert!(fish_out.contains("if test \"$terminal\" = \"dirty\""));
-    assert!(fish_out.contains("if test \"$action\" = \"cancel\""));
+    assert!(fish_out.contains(r#""action":"cancel""#));
     assert!(fish_out.contains("commandline -C (string length -- \"$buf\")"));
     assert!(fish_out.contains(r#"commandline -r -- "$prefix$value$suffix""#));
-    assert!(fish_out.contains("string match -r '.*\"value\":\"((\\\\.|[^\"])*)\".*'"));
+    assert!(fish_out.contains(r#""value":"'$path'""#));
     assert!(fish_out.contains("if test $re -lt $rs"));
 
     let pwsh = dx().args(["init", "pwsh", "--menu"]).output().unwrap();

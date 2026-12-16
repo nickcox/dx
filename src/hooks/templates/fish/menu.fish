@@ -5,7 +5,12 @@ function __dx_menu_complete
     return
   end
 
+  # Fish splits command substitutions at newlines. Never rejoin editor lines.
   set -l buf (commandline)
+  if test (count $buf) -ne 1
+    commandline -f complete
+    return
+  end
   set -l cur (commandline -C)
   set -l cur_prefix (string sub -l $cur -- "$buf")
   # dx takes a byte cursor but returns Fish replacement offsets in characters.
@@ -16,7 +21,7 @@ function __dx_menu_complete
   switch "$first"
 __DX_FISH_MENU_MAPPING_CASES__
     case __DX_FISH_MENU_CASE_WORDS__
-      # dx navigation command — try menu
+      # dx navigation command – try menu
     case '*'
       commandline -f complete
       return
@@ -27,68 +32,39 @@ __DX_FISH_MENU_MAPPING_CASES__
     set mode_args --mode "$dx_menu_mode"
   end
   set -l json (dx menu --shell fish $mode_args --buffer "$buf" --cursor $cur --cwd "$PWD" --session "$DX_SESSION" </dev/tty 2>/dev/tty)
-  if test $status -ne 0
+  if test $status -ne 0; or test (count $json) -ne 1
     commandline -f complete
     return
   end
 
-  set -l action (string replace -r '.*"action":"([^"]+)".*' '$1' -- "$json")
-  if test "$action" = "cancel"
+  # Accept only the compact field order emitted by MenuAction::to_json.
+  set -l geometry '(?:,"redrawRow":[0-9]+,"scrollRows":[0-9]+)?'
+  if string match -rq '^\{"action":"cancel"(?:,"terminal":"dirty")?'$geometry'\}$' -- "$json"
     commandline -C (string length -- "$buf")
     commandline -f repaint
     return
   end
-  if test "$action" != "replace"
+
+  # Limit offsets before doing arithmetic. Paths contain no control characters,
+  # so the only JSON escapes dx emits here are for quotes and backslashes.
+  set -l offset '(0|[1-9][0-9]{0,8})'
+  set -l path '((?:[^"\x5c[:cntrl:]]|\x5c["\x5c])+)'
+  set -l pattern '^\{"action":"replace","replaceStart":'$offset',"replaceEnd":'$offset',"value":"'$path'","terminal":"(clean|dirty)"'$geometry'\}$'
+  set -l fields (string match -r -- "$pattern" "$json")
+  if test (count $fields) -ne 5
+    commandline -f complete
+    return
+  end
+  set -l rs $fields[2]
+  set -l re $fields[3]
+  if test $re -lt $rs; or test $re -gt (string length -- "$buf")
     commandline -f complete
     return
   end
 
-  set -l value_match (string match -r '.*"value":"((\\.|[^"])*)".*' -- "$json")
-  if test (count $value_match) -lt 2
-    commandline -f complete
-    return
-  end
-  set -l value_escaped "$value_match[2]"
-  set -l value "$value_escaped"
-  set value (string replace -a '\\"' '"' -- "$value")
-  set value (string replace -a '\\\\' '\\' -- "$value")
-  set value (string replace -a '\\/' '/' -- "$value")
-  if test -z "$value"
-    commandline -f complete
-    return
-  end
-
-  set -l rs_match (string match -r '.*"replaceStart":([0-9]+).*' -- "$json")
-  if test (count $rs_match) -lt 2
-    commandline -f complete
-    return
-  end
-  set -l rs "$rs_match[2]"
-
-  set -l re_match (string match -r '.*"replaceEnd":([0-9]+).*' -- "$json")
-  if test (count $re_match) -lt 2
-    commandline -f complete
-    return
-  end
-  set -l re "$re_match[2]"
-
-  if test $re -lt $rs
-    commandline -f complete
-    return
-  end
-
-  set -l buflen (string length -- "$buf")
-  if test $rs -gt $buflen; or test $re -gt $buflen
-    commandline -f complete
-    return
-  end
-
-  set -l terminal (string replace -r '.*\"terminal\":\"([^\"[:space:]]+)\".*' '$1' -- "$json")
-  if test "$terminal" != "clean" -a "$terminal" != "dirty"
-    commandline -f complete
-    return
-  end
-
+  # Decode once so a literal backslash cannot escape the next decoded character.
+  set -l value (string replace -ra '\x5c(["\x5c])' '$1' -- "$fields[4]")
+  set -l terminal $fields[5]
   set -l prefix (string sub -l $rs -- "$buf")
   set -l suffix (string sub -s (math $re + 1) -- "$buf")
   commandline -r -- "$prefix$value$suffix"
