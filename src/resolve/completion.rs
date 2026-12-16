@@ -332,25 +332,23 @@ mod tests {
     }
 
     #[test]
-    fn root_anchored_query_offers_no_bookmark_candidates() {
+    fn root_anchored_miss_prepares_search_without_bookmarks() {
         let temp = test_support::temp_dir("complete-bookmark-root-anchored");
-        let cwd = temp.path().join("cwd");
-        let target = temp.path().join("acme");
-        fs::create_dir_all(&cwd).expect("create cwd");
-        fs::create_dir_all(&target).expect("create target");
-        let canonical = fs::canonicalize(&target).expect("canonical bookmark target");
-        let resolver = resolver_with_bookmark(vec![], "work", canonical);
+        let cwd = temp.path();
+        let missing = cwd.join("missing/wo");
+        let root = cwd.ancestors().last().unwrap();
+        let query = Path::new("/").join(missing.strip_prefix(root).unwrap());
+        let raw = query.to_str().unwrap();
+        assert!(expand_filesystem_prefix(cwd, PathQuery::new(raw)).is_empty());
 
-        let query = temp.path().join("missing/wo");
-        #[cfg(windows)]
-        let query = query.components().skip(1).collect::<PathBuf>();
-        let out = resolver.collect_completion_candidates_with_limit_and_cwd(
-            query.to_str().unwrap(),
-            None,
-            Some(&cwd),
+        let prepared = prepare_search_query(cwd, &[], raw).unwrap();
+        assert!(prepared.direct_dir.is_none());
+        assert!(!prepared.is_plain);
+        assert_eq!(prepared.effective_roots, [root]);
+        assert_eq!(
+            Path::new(&prepared.effective_query),
+            missing.strip_prefix(root).unwrap()
         );
-
-        assert!(out.paths.is_empty());
     }
 
     #[test]

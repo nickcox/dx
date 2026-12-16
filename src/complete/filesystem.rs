@@ -172,6 +172,20 @@ fn list_children(parent: &Path, leaf_prefix: &str, kind: FilesystemCompletionKin
 mod tests {
     use super::*;
 
+    #[test]
+    fn root_queries_keep_the_filesystem_root_as_parent() {
+        let temp = crate::test_support::temp_dir("filesystem-root-parent");
+        let cwd = temp.path();
+        let root = cwd.ancestors().last().unwrap();
+        let resolver = Resolver::without_bookmarks(crate::config::AppConfig::default());
+
+        for (query, expected_leaf) in [("/", ""), ("/U", "U")] {
+            let (parents, leaf) = parent_directories(&resolver, cwd, query);
+            assert_eq!(parents, [root], "{query}");
+            assert_eq!(leaf, expected_leaf, "{query}");
+        }
+    }
+
     #[cfg(unix)]
     #[test]
     fn a_symlink_and_its_target_are_both_offered() {

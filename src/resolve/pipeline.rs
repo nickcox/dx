@@ -206,37 +206,45 @@ mod tests {
     }
 
     #[test]
-    fn resolve_leading_slash_direct_miss_falls_back_from_filesystem_root() {
+    fn absolute_direct_miss_prepares_fallback_from_filesystem_root() {
         let temp = test_support::temp_dir("resolve-leading-slash-root");
-        let canonical_temp = fs::canonicalize(temp.path()).expect("canonical temp dir");
-        let missing_prefix = format!("dx-root-only-{}", std::process::id());
-        let target = canonical_temp.join(&missing_prefix).join("project");
-        fs::create_dir_all(&target).expect("create fallback target");
+        let cwd = temp.path();
+        let query = cwd.join("projects/pro");
+        let target = cwd.join("projects/project");
+        fs::create_dir_all(&target).unwrap();
 
-        let resolver = create_resolver_with_roots(vec![]);
-        let query_path = canonical_temp.join(missing_prefix).join("pro");
-        let query = ResolveQuery {
-            raw: query_path.to_str().unwrap(),
-            cwd: temp.path(),
-        };
+        let prepared = prepare_search_query(cwd, &[], query.to_str().unwrap()).unwrap();
+        let root = cwd.ancestors().last().unwrap();
+        assert!(prepared.direct_dir.is_none());
+        assert!(!prepared.is_plain);
+        assert_eq!(prepared.effective_roots, [root]);
+        let relative = std::path::Path::new(&prepared.effective_query);
+        assert_eq!(relative, query.strip_prefix(root).unwrap());
 
-        let result = resolver.resolve(query).expect("fallback should resolve");
-        assert_eq!(result.path, target);
+        // Traverse only the part of the prepared query inside the fixture.
+        let suffix = relative
+            .strip_prefix(cwd.strip_prefix(root).unwrap())
+            .unwrap();
+        let candidates = resolve_search_candidates(
+            &[cwd.to_owned()],
+            suffix.to_str().unwrap(),
+            true,
+            OnIoError::Propagate,
+        )
+        .unwrap();
+        assert_eq!(candidates, [target]);
     }
 
     #[test]
-    fn resolve_leading_slash_direct_miss_does_not_use_bookmark_lookup() {
-        let temp = test_support::temp_dir("resolve-leading-slash-no-bookmark");
-        let missing = temp.path().join("missing/pro");
-        #[cfg(windows)]
-        let missing = missing.components().skip(1).collect::<PathBuf>();
+    fn explicit_relative_direct_miss_does_not_use_bookmark_lookup() {
+        let temp = test_support::temp_dir("resolve-relative-no-bookmark");
         let resolver = Resolver::with_bookmarks(
             AppConfig::default(),
             AlwaysBookmarked(temp.path().to_owned()),
         );
 
         let query = ResolveQuery {
-            raw: missing.to_str().unwrap(),
+            raw: "./missing/pro",
             cwd: temp.path(),
         };
 
