@@ -149,6 +149,12 @@ PSReadLine completion key bindings. The two flags are mutually exclusive.
 The integration loads an in-memory module named `dx`. `Remove-Module dx`
 removes it and restores replaced aliases where possible.
 
+When `up` fails, use `up 9999 2>&1` to capture the diagnostic or `up 9999 2>$null`
+to suppress it. A suppressed diagnostic can still appear in `$Error`. A displayed
+one may include the hook's source line. If native command errors are enabled and
+the host restricts access to the `NativeCommandExitException` constructor, the
+hook reports a standard PowerShell error instead.
+
 ## What Gets Installed
 
 The generated hooks provide these interactive commands:
