@@ -154,7 +154,7 @@ fn init_bash_without_command_not_found_flag_excludes_handler() {
 }
 
 #[test]
-fn init_zsh_with_command_not_found_flag_includes_handler() {
+fn init_zsh_warns_and_ignores_command_not_found() {
     let output = common::dx()
         .args(["init", "zsh", "--command-not-found"])
         .output()
@@ -162,7 +162,13 @@ fn init_zsh_with_command_not_found_flag_includes_handler() {
 
     assert!(output.status.success());
     let stdout = String::from_utf8_lossy(&output.stdout);
-    assert!(stdout.contains("command_not_found_handler"));
+    assert!(!stdout.contains("command_not_found_handler"));
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("warning: ignoring --command-not-found because Zsh"));
+    let plain = common::dx().args(["init", "zsh"]).output().unwrap();
+    assert!(plain.status.success());
+    assert!(plain.stderr.is_empty());
+    assert_eq!(output.stdout, plain.stdout);
 }
 
 /// `dx init` with a setting in the config file, and the environment cleared so

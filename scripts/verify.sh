@@ -32,14 +32,14 @@ smoke() (
     export DX_FRECENCY=1
     # Check generation separately so a failed init cannot pass as an empty hook.
     local hook
-    if [[ $shell == bash ]]; then
+    if [[ $shell == bash || $shell == zsh ]]; then
         local warnings="$sandbox/warnings"
-        hook=$("$dx" init bash --menu --command-not-found 2>"$warnings") || {
+        hook=$("$dx" init "$shell" --menu --command-not-found 2>"$warnings") || {
             cat "$warnings" >&2
             exit 1
         }
         grep -F 'warning: ignoring --command-not-found' "$warnings" || {
-            echo 'Missing Bash --command-not-found warning' >&2
+            echo "Missing $shell --command-not-found warning" >&2
             exit 1
         }
     else
@@ -66,9 +66,17 @@ smoke() (
             zsh -fc '
                 function compdef() { :; }
                 eval "$1" && cd . >/dev/null || exit 1
-                for name in up back forward cdf z cdr command_not_found_handler; do
+                if (( $+functions[command_not_found_handler] )); then exit 1; fi
+                for name in up back forward cdf z cdr; do
                     whence -w "$name" >/dev/null || exit 1
                 done
+            ' zsh "$hook"
+            zsh -fc '
+                function compdef() { :; }
+                command_not_found_handler() { echo original; }
+                before=$functions[command_not_found_handler]
+                eval "$1" || exit 1
+                [[ $functions[command_not_found_handler] == "$before" ]]
             ' zsh "$hook"
             ;;
         fish)

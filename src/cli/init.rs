@@ -20,9 +20,9 @@ pub fn run_init(
         return Err(CliError::NativeMenuRequiresPwsh);
     }
 
-    if command_not_found && shell == Shell::Bash {
+    if command_not_found && matches!(shell, Shell::Bash | Shell::Zsh) {
         eprintln!(
-            "dx init: warning: ignoring --command-not-found because Bash runs the handler in a subshell"
+            "dx init: warning: ignoring --command-not-found because {shell:?} runs the handler in a subshell"
         );
     }
 

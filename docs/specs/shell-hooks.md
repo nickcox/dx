@@ -24,7 +24,7 @@ For each managed alias, save the previous target and options. On unload restore 
 
 ## Unknown commands
 
-`--command-not-found` adds a lookup handler in Zsh, Fish and supported PowerShell versions. Without it the script leaves unknown commands to the shell. Bash runs handlers in a subshell, so `dx init bash` warns on stderr and ignores this flag without replacing an existing handler. PowerShell checks for `CommandNotFoundAction` before installing one and can still load without it.
+`--command-not-found` adds a lookup handler in Fish and supported PowerShell versions. Without it the script leaves unknown commands to the shell. Bash and Zsh run handlers in a subshell, so `dx init` for either shell warns on stderr and ignores this flag without replacing an existing handler. PowerShell checks for `CommandNotFoundAction` before installing one and can still load without it.
 
 ## Session ID
 
@@ -138,15 +138,15 @@ The lookup tests for `/`, leading `.` or `~`, `-`, `_` or `..`. Examples include
 
 ## Successful lookup
 
-After a match the handler tries to change directory and records the destination if that succeeds. Zsh and Fish handlers then return 0. PowerShell stops lookup and supplies an empty script block.
+After a match the handler tries to change directory and records the destination if that succeeds. The Fish handler then returns 0. Fish reports command status 127 after the handler runs, whatever the handler returns. Use explicit `cd` when checking status. PowerShell stops lookup and supplies an empty script block.
 
 ## Failed lookup
 
-Zsh and Fish handlers report command not found on stderr and return 127 for skipped or failed resolution. PowerShell returns control to normal lookup. Failure of native navigation after a match is distinct from failure to resolve.
+The Fish handler reports command not found on stderr and returns 127 for skipped or failed resolution. PowerShell returns control to normal lookup. Failure of native navigation after a match is distinct from failure to resolve.
 
 ## Recursion guard
 
-Skip resolution when `DX_RESOLVE_GUARD` is active. Set it to `1` around the resolver call, not as a permanent session setting. Fish tests presence; the other shells check a non-empty value.
+Skip resolution when `DX_RESOLVE_GUARD` is active. Set it to `1` around the resolver call, not as a permanent session setting. Fish tests presence; PowerShell checks for a non-empty value.
 
 ## PowerShell location binding
 

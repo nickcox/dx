@@ -9,6 +9,13 @@ are always listed under **Breaking**.
 
 ## [Unreleased]
 
+### Breaking
+
+- `dx init zsh` now warns and ignores `--command-not-found`, leaving existing
+  handlers unchanged. The old handler could record a directory change that
+  only happened in a subshell. Remove the flag, start a new shell and use
+  explicit `cd` for abbreviated paths.
+
 ## [0.13.0] - 2026-08-02
 
 ### Added

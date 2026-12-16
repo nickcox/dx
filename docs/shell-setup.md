@@ -10,9 +10,10 @@ shell code; it does not modify profile files itself.
 |---|---|
 | No flag | Directory wrappers, navigation commands, and completions |
 | `--menu` | Adds the interactive completion menu |
-| `--command-not-found` | Resolves path-like unknown commands in Zsh, Fish and PowerShell |
+| `--command-not-found` | Resolves path-like unknown commands in Fish and PowerShell |
 
-The flags can be combined:
+You can combine the flags. In Bash and Zsh, `dx init` warns and ignores
+`--command-not-found` but still enables the menu:
 
 ```text
 dx init <shell> --menu --command-not-found
@@ -55,11 +56,16 @@ Add to `~/.zshrc`:
 eval "$(dx init zsh)"
 ```
 
-With all optional integrations:
+With the interactive menu:
 
 ```zsh
-eval "$(dx init zsh --menu --command-not-found)"
+eval "$(dx init zsh --menu)"
 ```
+
+Zsh runs command-not-found handlers in a subshell, so they cannot change
+your shell’s directory. `dx init zsh` warns on stderr if you request
+`--command-not-found` and leaves any existing handler alone. If you used an
+earlier dx handler, remove the flag from your profile and start a new shell.
 
 Reload the profile:
 
@@ -207,7 +213,7 @@ if you would rather keep the two sets of commands distinct.
 
 ## Command-Not-Found Integration
 
-In Zsh, Fish and PowerShell, `--command-not-found` enables directory resolution for unknown commands that
+In Fish and PowerShell, `--command-not-found` enables directory resolution for unknown commands that
 look path-like. It is deliberately conservative and ignores ordinary misspelled
 commands.
 
@@ -220,8 +226,12 @@ cd-e
 P..Shell
 ```
 
-On success, the shell changes to the resolved directory. On failure, it emits
-the shell's normal command-not-found result. The generated integration replaces
+Fish reports `$status` 127 after the handler runs, whatever the handler
+returns. This includes successful moves that update dx history. Use explicit
+`cd pr/dx` in scripts or whenever you need to check whether the shell changed
+directory.
+
+The generated integration replaces
 rather than chains an existing custom command-not-found handler, so review your
 profile before enabling it. PowerShell installs this option only when the host
 exposes `CommandNotFoundAction`.

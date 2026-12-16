@@ -2,11 +2,6 @@ if [[ -z "${DX_SESSION:-}" ]]; then
   export DX_SESSION="$$"
 fi
 
-__dx_is_path_like() {
-  local __dx_cmd="$1"
-  [[ "$__dx_cmd" == */* || "$__dx_cmd" == .* || "$__dx_cmd" == ~* || "$__dx_cmd" == ...* || "$__dx_cmd" == *-* || "$__dx_cmd" == *_* || "$__dx_cmd" == *..* ]]
-}
-
 __dx_push_pwd() {
   command -v dx >/dev/null 2>&1 || return 0
   dx stack push "$PWD" >/dev/null 2>&1 || true

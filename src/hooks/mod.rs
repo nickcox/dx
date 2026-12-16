@@ -59,13 +59,7 @@ pub fn generate(shell: Shell, options: &HookOptions, clap_completion: &str) -> S
     let menu = options.menu_mode == InitMenuMode::Tui;
     match shell {
         Shell::Bash => bash::generate(menu, &options.mappings, clap_completion, options.frecency),
-        Shell::Zsh => zsh::generate(
-            options.command_not_found,
-            menu,
-            &options.mappings,
-            clap_completion,
-            options.frecency,
-        ),
+        Shell::Zsh => zsh::generate(menu, &options.mappings, clap_completion, options.frecency),
         Shell::Fish => fish::generate(
             options.command_not_found,
             menu,
@@ -527,7 +521,9 @@ mod tests {
                     let script = generate(shell, &options(command_not_found, menu));
                     let expected = match block {
                         "menu" => menu,
-                        "command-not-found" => command_not_found && shell != Shell::Bash,
+                        "command-not-found" => {
+                            command_not_found && matches!(shell, Shell::Fish | Shell::Pwsh)
+                        }
                         other => panic!("unhandled block {other}"),
                     };
                     assert_eq!(
@@ -562,10 +558,7 @@ mod tests {
         let maximal = options(true, true);
         vec![
             ("bash-menu.sh", generate(Shell::Bash, &maximal)),
-            (
-                "zsh-menu-command-not-found.zsh",
-                generate(Shell::Zsh, &maximal),
-            ),
+            ("zsh-menu.zsh", generate(Shell::Zsh, &maximal)),
             (
                 "fish-menu-command-not-found.fish",
                 generate(Shell::Fish, &maximal),

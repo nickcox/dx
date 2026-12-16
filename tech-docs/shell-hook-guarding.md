@@ -13,16 +13,16 @@ For a full list of user configuration options (config file keys, env vars, and p
 
 ## Path-Like Heuristic
 
-Bash runs handlers in a subshell. `dx init bash` warns and ignores `--command-not-found` so a lookup cannot record a directory the shell never entered.
+Bash and Zsh run handlers in a subshell. For both shells, `dx init` warns on stderr and ignores `--command-not-found` without replacing an existing handler. This prevents dx from recording a directory the shell never entered.
 
-Zsh, Fish and PowerShell command-not-found handlers only attempt `dx resolve` when the command token:
+Fish and PowerShell command-not-found handlers only attempt `dx resolve` when the command token:
 
-- contains `/`
-- starts with `.`
-- starts with `~`
-- starts with `...` (multi-dot alias)
+- contains `/`, `-`, `_` or `..`
+- starts with `.` or `~`
 
-For non-path-like tokens, handlers immediately return native command-not-found behavior (Zsh and Fish return 127).
+For non-path-like tokens, the Fish handler prints `command not found` to stderr and returns 127. PowerShell returns control to normal lookup.
+
+After a successful move, the Fish handler returns 0. Fish reports status 127 after the handler runs, whatever the handler returns. Use explicit `cd` when checking status.
 
 ## Recursion Guard
 

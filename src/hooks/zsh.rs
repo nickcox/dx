@@ -8,7 +8,6 @@ use super::common::{
 };
 
 pub fn generate(
-    command_not_found: bool,
     menu: bool,
     mappings: &[MenuCommandMapping],
     clap_completion: &str,
@@ -18,10 +17,6 @@ pub fn generate(
 
     if menu {
         script.push_str(include_str!("templates/zsh/menu.zsh"));
-    }
-
-    if command_not_found {
-        script.push_str(include_str!("templates/zsh/command-not-found.zsh"));
     }
 
     apply_template_replacements(

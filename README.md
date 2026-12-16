@@ -18,7 +18,7 @@ jumping directly to a selected directory.
 - Undo and redo directory changes: `back` / `cd-` and `forward` / `cd+`
 - Jump to recent or frecent directories: `cdr` and `z` / `cdf`
 - Save named directory bookmarks, completed by name prefix
-- Drop the `cd` entirely: type `pr/dx` on its own and land there
+- In Fish and PowerShell, enable `--command-not-found` to type `pr/dx` without `cd`
 - Opt into an inline, keyboard-driven completion menu
 
 ## Install

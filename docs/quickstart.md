@@ -176,22 +176,25 @@ available, frecent queries simply produce no candidates.
 
 ## 8. Optional: drop the `cd`
 
-In Zsh, Fish or PowerShell, add `--command-not-found` to shell initialisation and a path-like command that
-does not exist becomes a directory change:
+In Fish or PowerShell, add `--command-not-found` to let dx resolve path-like
+unknown commands. For example, in Fish:
 
-```zsh
-eval "$(dx init zsh --command-not-found)"
+```fish
+dx init fish --command-not-found | source
 ```
 
 ```text
-pr/dx        # same as cd pr/dx
+pr/dx        # navigate to the directory matching pr/dx
 ...          # up two levels
 cd-e
 ```
 
-It is deliberately conservative and leaves ordinary mistyped commands alone.
-Note that it replaces any existing command-not-found handler rather than
-chaining to it, so check your profile first — the
+Fish reports status 127 after the handler runs, even if it changed directory.
+Use explicit `cd` in scripts, and in Bash or Zsh where dx does not install a
+handler.
+
+This option replaces any existing command-not-found handler in Fish and
+PowerShell, so check your profile first. The
 [Shell Setup](./shell-setup.md#command-not-found-integration) guide covers the
 details.
 
