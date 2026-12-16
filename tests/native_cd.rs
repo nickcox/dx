@@ -57,6 +57,17 @@ exec "$REAL_DX" "$@"
         ("logical/link", "-P ../proj", "-P ../projects-other"),
         ("logical/link", "-- ../proj", "-- ../projects"),
         ("logical/link/child", "../../proj", "../../projects"),
+        ("logical/link/child", "..//..//proj", "..//..//projects"),
+        (
+            "logical/link/child",
+            "-L ..///..//proj",
+            "-L ..///..//projects",
+        ),
+        (
+            "logical/link/child",
+            "-P ..//..///proj",
+            "-P ..//..///projects-other",
+        ),
         ("logical/link", "child", "child"),
         ("logical/link", "-L child", "-L child"),
         ("logical/link", "-P child", "-P child"),

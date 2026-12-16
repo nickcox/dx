@@ -106,6 +106,9 @@ __dx_resolve_cd() {
     while [[ "$__dx_query" == ../* ]]; do
       builtin cd -q "$@" .. >/dev/null || return 1
       __dx_query="${__dx_query#../}"
+      while [[ "$__dx_query" == /* ]]; do
+        __dx_query="${__dx_query#/}"
+      done
     done
     __dx_query="./$__dx_query"
   fi
