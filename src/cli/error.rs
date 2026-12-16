@@ -1,5 +1,4 @@
-//! `CliError`, the one type every handler returns. Its `Display` is the exact
-//! stderr line, so `cli::run` is the only place that formats an error.
+//! Command errors and their diagnostics. Output failures are handled separately.
 
 use std::io;
 use std::path::PathBuf;
@@ -13,11 +12,8 @@ use crate::hooks::{MenuCommandMappingError, PwshMenuKeyError};
 use crate::resolve::ResolveError;
 use crate::stacks::{StackError, storage::StorageError as StackStorageError};
 
-/// Every failure that can end a `dx` subcommand.
-///
-/// `Display` renders the exact line written to stderr, including the
-/// `dx <command>:` prefix, so [`super::run`] is the only place that formats a
-/// diagnostic or chooses an exit code.
+/// A command failure, distinct from a failure to write the result.
+/// `Display` includes the `dx <command>:` prefix for errors reported on stderr.
 #[derive(Debug, Error)]
 pub enum CliError {
     #[error("dx: cannot safely pass this path to the shell")]

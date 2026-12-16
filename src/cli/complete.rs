@@ -12,7 +12,7 @@ use crate::complete::{
 use crate::frecency::ZoxideProvider;
 use crate::resolve::Resolver;
 
-use super::{CliError, PathOutput};
+use super::{CliError, CommandResult, PathOutput, output};
 
 #[derive(Debug, Subcommand)]
 pub enum CompleteCommand {
@@ -79,7 +79,7 @@ pub fn run_complete(
     resolver: &Resolver,
     command: CompleteCommand,
     output: PathOutput,
-) -> Result<(), CliError> {
+) -> CommandResult {
     let (mut candidates, json, limit) = match command {
         CompleteCommand::Paths { query, json, limit } => {
             let value = query.unwrap_or_default();
@@ -155,13 +155,11 @@ pub fn run_complete(
 
     if json {
         let output = complete::format_json(&candidates).map_err(CliError::CompleteJson)?;
-        println!("{output}");
+        output::line(output)
     } else {
         // `format_plain` already terminates its last line.
-        print!("{}", complete::format_plain(&candidates));
+        output::text(&complete::format_plain(&candidates))
     }
-
-    Ok(())
 }
 
 pub fn run_navigate(
@@ -169,7 +167,7 @@ pub fn run_navigate(
     selector: Option<&str>,
     session: Option<&str>,
     output: PathOutput,
-) -> Result<(), CliError> {
+) -> CommandResult {
     let session = resolve_session(session);
     let candidates = match mode {
         NavigateMode::Up => ancestors::complete(None),
@@ -183,10 +181,9 @@ pub fn run_navigate(
     print_destination(&path, output)
 }
 
-fn print_destination(path: &std::path::Path, output: PathOutput) -> Result<(), CliError> {
+fn print_destination(path: &std::path::Path, output: PathOutput) -> CommandResult {
     output.validate(path)?;
-    println!("{}", path.display());
-    Ok(())
+    output::line(path.display())
 }
 
 pub(super) fn resolve_session(cli_session: Option<&str>) -> Option<String> {
@@ -228,7 +225,10 @@ mod tests {
 
         assert!(matches!(
             error,
-            CliError::Navigate(SelectorError::OutOfRange { index: 2, total: 1 })
+            crate::cli::output::Failure::Command(CliError::Navigate(SelectorError::OutOfRange {
+                index: 2,
+                total: 1
+            }))
         ));
     }
 }

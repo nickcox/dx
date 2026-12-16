@@ -6,7 +6,7 @@ use serde::Serialize;
 
 use crate::resolve::{ResolveError, ResolveQuery, Resolver};
 
-use super::CliError;
+use super::{CliError, CommandResult, output};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum ResolveMode {
@@ -29,7 +29,7 @@ pub fn run_resolve(
     list: bool,
     json: bool,
     output: super::PathOutput,
-) -> Result<(), CliError> {
+) -> CommandResult {
     let mode = if json {
         ResolveMode::Json
     } else if list {
@@ -52,21 +52,16 @@ pub fn run_resolve(
     }
 }
 
-fn emit_success(path: &Path, mode: ResolveMode) -> Result<(), CliError> {
+fn emit_success(path: &Path, mode: ResolveMode) -> CommandResult {
     match mode {
-        ResolveMode::Default | ResolveMode::List => println!("{}", path.display()),
-        ResolveMode::Json => println!(
-            "{}",
-            to_json(&JsonOutput {
-                status: "ok",
-                reason: None,
-                path: Some(path.display().to_string()),
-                candidates: None,
-            })?
-        ),
+        ResolveMode::Default | ResolveMode::List => output::line(path.display()),
+        ResolveMode::Json => output::line(to_json(&JsonOutput {
+            status: "ok",
+            reason: None,
+            path: Some(path.display().to_string()),
+            candidates: None,
+        })?),
     }
-
-    Ok(())
 }
 
 /// Renders a failed resolution.
@@ -80,43 +75,38 @@ fn emit_success(path: &Path, mode: ResolveMode) -> Result<(), CliError> {
 ///
 /// Only ambiguity and not-found have a JSON vocabulary. Every other resolver
 /// error falls through to a stderr diagnostic even under `--json`.
-fn emit_error(error: ResolveError, mode: ResolveMode) -> Result<(), CliError> {
+fn emit_error(error: ResolveError, mode: ResolveMode) -> CommandResult {
     match (mode, error) {
         (ResolveMode::Json, ResolveError::Ambiguous { candidates, .. }) => {
-            println!(
-                "{}",
-                to_json(&JsonOutput {
-                    status: "error",
-                    reason: Some("ambiguous"),
-                    path: None,
-                    candidates: Some(display_all(&candidates)),
-                })?
-            );
-            Err(CliError::ResolveReportedOnStdout)
+            output::line(to_json(&JsonOutput {
+                status: "error",
+                reason: Some("ambiguous"),
+                path: None,
+                candidates: Some(display_all(&candidates)),
+            })?)?;
         }
         (ResolveMode::List, ResolveError::Ambiguous { candidates, .. }) => {
-            for candidate in candidates {
-                println!("{}", candidate.display());
-            }
-            Err(CliError::ResolveReportedOnStdout)
+            output::emit(|out| {
+                for candidate in candidates {
+                    writeln!(out, "{}", candidate.display())?;
+                }
+                Ok(())
+            })?;
         }
         (ResolveMode::Json, ResolveError::NotFound) => {
-            println!(
-                "{}",
-                to_json(&JsonOutput {
-                    status: "error",
-                    reason: Some("not_found"),
-                    path: None,
-                    candidates: None,
-                })?
-            );
-            Err(CliError::ResolveReportedOnStdout)
+            output::line(to_json(&JsonOutput {
+                status: "error",
+                reason: Some("not_found"),
+                path: None,
+                candidates: None,
+            })?)?;
         }
         (_, ResolveError::Ambiguous { candidates, .. }) => {
-            Err(CliError::AmbiguousResolve(candidates))
+            return Err(CliError::AmbiguousResolve(candidates).into());
         }
-        (_, other) => Err(CliError::Resolve(other)),
+        (_, other) => return Err(other.into()),
     }
+    Err(CliError::ResolveReportedOnStdout.into())
 }
 
 fn to_json(payload: &JsonOutput<'_>) -> Result<String, CliError> {

@@ -1,5 +1,5 @@
 //! Argument parsing and the single place errors become exit codes. Every
-//! handler returns `Result<(), CliError>`; `run` is the only writer of stderr.
+//! handler returns a command result. `output::finish` chooses the exit status.
 use clap::{CommandFactory, Parser, Subcommand, ValueHint};
 
 use crate::config::AppConfig;
@@ -11,6 +11,8 @@ mod complete;
 mod error;
 mod init;
 mod menu;
+mod output;
+use output::CommandResult;
 mod resolve;
 mod stacks;
 
@@ -143,14 +145,14 @@ fn checked_path_rejects_invalid_native_bytes_before_display() {
 }
 
 // Consume the internal prefix outside clap so generated completions stay unchanged.
-fn parse_and_run() -> Result<(), CliError> {
+fn parse_and_run() -> CommandResult {
     let mut args: Vec<_> = std::env::args_os().collect();
     if !args.get(1).is_some_and(|arg| arg == "--hook-path") {
         return dispatch(Cli::parse_from(args), PathOutput::Ordinary);
     }
     args.remove(1);
     if args.iter().skip(1).any(|arg| arg.to_str().is_none()) {
-        return Err(CliError::UnsafeHookPath);
+        return Err(CliError::UnsafeHookPath.into());
     }
     // Clap normally prints help and version to stdout and exits successfully.
     // Only a selected path may do that in hook mode.
@@ -159,22 +161,10 @@ fn parse_and_run() -> Result<(), CliError> {
 }
 
 pub fn run() -> i32 {
-    match parse_and_run() {
-        Ok(()) => 0,
-        Err(error) => {
-            if !error.is_silent() {
-                eprintln!("{error}");
-            }
-            match error {
-                CliError::InvalidHookCommand => 2,
-                CliError::UnsafeHookPath => 3,
-                _ => 1,
-            }
-        }
-    }
+    output::finish(parse_and_run(), &mut std::io::stderr().lock())
 }
 
-fn dispatch(cli: Cli, output: PathOutput) -> Result<(), CliError> {
+fn dispatch(cli: Cli, output: PathOutput) -> CommandResult {
     if output == PathOutput::Hook
         && !matches!(
             &cli.command,
@@ -203,7 +193,7 @@ fn dispatch(cli: Cli, output: PathOutput) -> Result<(), CliError> {
                 })
         )
     {
-        return Err(CliError::InvalidHookCommand);
+        return Err(CliError::InvalidHookCommand.into());
     }
     match cli.command {
         Commands::Init {
@@ -234,9 +224,7 @@ fn dispatch(cli: Cli, output: PathOutput) -> Result<(), CliError> {
 /// Loads the config once and hands the caller both it and a resolver built from
 /// it, so a command that needs settings does not have to reach through the
 /// resolver for them.
-fn with_config(
-    run: impl FnOnce(&AppConfig, &Resolver) -> Result<(), CliError>,
-) -> Result<(), CliError> {
+fn with_config(run: impl FnOnce(&AppConfig, &Resolver) -> CommandResult) -> CommandResult {
     let config = AppConfig::load()?;
     let resolver = Resolver::from_config(&config);
     run(&config, &resolver)

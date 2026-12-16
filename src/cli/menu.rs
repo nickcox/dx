@@ -15,7 +15,7 @@ use crate::menu::{
 use crate::resolve::Resolver;
 use crate::shell::{self, Shell};
 
-use super::CliError;
+use super::{CommandResult, output};
 
 #[derive(Debug, Args)]
 pub struct MenuCommand {
@@ -258,7 +258,7 @@ impl Trace {
 
     fn say<D: std::fmt::Display>(self, message: impl FnOnce() -> D) {
         if self.0 {
-            eprintln!("[dx-menu-debug] {}", message());
+            output::diagnostic(format_args!("[dx-menu-debug] {}", message()));
         }
     }
 }
@@ -290,11 +290,7 @@ impl Outcome {
     }
 }
 
-pub fn run_menu(
-    settings: &MenuSettings,
-    resolver: &Resolver,
-    cmd: MenuCommand,
-) -> Result<(), CliError> {
+pub fn run_menu(settings: &MenuSettings, resolver: &Resolver, cmd: MenuCommand) -> CommandResult {
     let trace = Trace::from_env();
     let session = super::complete::resolve_session(cmd.session.as_deref());
 
@@ -314,8 +310,7 @@ pub fn run_menu(
         Some(parsed) => parsed,
         None => {
             trace.say(|| "parse_buffer returned None -> noop");
-            println!("{}", MenuAction::noop().to_json());
-            return Ok(());
+            return output::line(MenuAction::noop().to_json());
         }
     };
 
@@ -331,8 +326,7 @@ pub fn run_menu(
     });
 
     let Ok(cwd) = crate::resolve::absolute_cwd(cmd.cwd.as_deref()) else {
-        println!("{}", MenuAction::noop().to_json());
-        return Ok(());
+        return output::line(MenuAction::noop().to_json());
     };
 
     let menu_limit = settings.max_results;
@@ -356,8 +350,7 @@ pub fn run_menu(
 
     if initial_candidates.paths.is_empty() {
         trace.say(|| "no candidates -> noop");
-        println!("{}", MenuAction::noop().to_json());
-        return Ok(());
+        return output::line(MenuAction::noop().to_json());
     }
 
     let initial_query = parsed.query.clone().unwrap_or_default();
@@ -418,21 +411,19 @@ pub fn run_menu(
                 Outcome::Cancelled => trace.say(|| "explicit cancel -> action=cancel"),
                 Outcome::Unavailable => {}
             }
-            println!("{}", action.to_json());
+            output::line(action.to_json())
         }
         MenuAction::Noop => {
             if matches!(outcome, Outcome::Unavailable) {
                 trace.say(|| "tui unavailable -> noop");
             }
-            println!("{}", MenuAction::noop().to_json());
+            output::line(MenuAction::noop().to_json())
         }
         action @ MenuAction::Cancel { .. } => {
             trace.say(|| "action=cancel");
-            println!("{}", action.to_json());
+            output::line(action.to_json())
         }
     }
-
-    Ok(())
 }
 
 #[cfg(test)]

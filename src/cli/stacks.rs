@@ -10,7 +10,7 @@ use crate::common;
 use crate::complete;
 use crate::stacks::{SessionStack, StackError, storage};
 
-use super::{CliError, PathOutput};
+use super::{CliError, CommandResult, PathOutput, output};
 
 #[derive(Debug, Subcommand)]
 pub enum StackCommand {
@@ -73,10 +73,10 @@ pub struct StackCommandArgs {
     pub command: Option<StackCommand>,
 }
 
-pub fn run_stack(args: StackCommandArgs, output: PathOutput) -> Result<(), CliError> {
+pub fn run_stack(args: StackCommandArgs, output: PathOutput) -> CommandResult {
     if let Some(command) = args.command {
         if args.list || args.clear {
-            return Err(CliError::StackFlagsWithSubcommand);
+            return Err(CliError::StackFlagsWithSubcommand.into());
         }
 
         // Keep both parsed values so a conflicting ID cannot silently replace the first.
@@ -88,7 +88,7 @@ pub fn run_stack(args: StackCommandArgs, output: PathOutput) -> Result<(), CliEr
         let parent = args.session.as_deref().filter(non_blank);
         let child = child.filter(non_blank);
         if parent.is_some() && child.is_some() && parent != child {
-            return Err(CliError::ConflictingStackSessions);
+            return Err(CliError::ConflictingStackSessions.into());
         }
 
         let session = parent.or(child);
@@ -104,7 +104,7 @@ pub fn run_stack(args: StackCommandArgs, output: PathOutput) -> Result<(), CliEr
     }
 
     if args.list && args.clear {
-        return Err(CliError::StackListAndClear);
+        return Err(CliError::StackListAndClear.into());
     }
 
     if args.list {
@@ -112,13 +112,13 @@ pub fn run_stack(args: StackCommandArgs, output: PathOutput) -> Result<(), CliEr
     }
 
     if args.clear {
-        return run_clear(args.direction, args.session.as_deref());
+        return run_clear(args.direction, args.session.as_deref()).map_err(Into::into);
     }
 
-    Err(CliError::StackNoAction)
+    Err(CliError::StackNoAction.into())
 }
 
-fn run_push(path: &str, cli_session: Option<&str>, output: PathOutput) -> Result<(), CliError> {
+fn run_push(path: &str, cli_session: Option<&str>, output: PathOutput) -> CommandResult {
     let session_id = resolve_session_id(cli_session)?;
     let target = resolve_absolute_path(path)?;
     output.validate(&target)?;
@@ -128,8 +128,7 @@ fn run_push(path: &str, cli_session: Option<&str>, output: PathOutput) -> Result
         stack.push(target).map_err(CliError::from)
     })?;
 
-    println!("{}", output.display());
-    Ok(())
+    output::line(output.display())
 }
 
 fn run_step(
@@ -137,12 +136,12 @@ fn run_step(
     cmd: &StackStepCommand,
     direction: complete::StackDirection,
     output: PathOutput,
-) -> Result<(), CliError> {
+) -> CommandResult {
     let target = cmd.target.as_deref().map(Path::new);
     if let Some(path) = target {
         output.validate(path)?;
         if !path.is_absolute() {
-            return Err(CliError::StackTargetNotAbsolute(path.display().to_string()));
+            return Err(CliError::StackTargetNotAbsolute(path.display().to_string()).into());
         }
     }
     let session_id = resolve_session_id(cli_session)?;
@@ -178,15 +177,14 @@ fn run_step(
     } else {
         storage::update_session(&dir, &session_id, apply)?
     };
-    println!("{}", path.display());
-    Ok(())
+    output::line(path.display())
 }
 
 pub fn run_list(
     direction: StackListDirection,
     json: bool,
     cli_session: Option<&str>,
-) -> Result<(), CliError> {
+) -> CommandResult {
     let session_id = resolve_session_id(cli_session)?;
     let dir = storage::session_directory();
     let stack = storage::read_session(&dir, &session_id)?;
@@ -207,12 +205,10 @@ pub fn run_list(
 
     if json {
         let payload = complete::format_json(&paths).map_err(CliError::StackJson)?;
-        println!("{payload}");
+        output::line(payload)
     } else {
-        print!("{}", complete::format_plain(&paths));
+        output::text(&complete::format_plain(&paths))
     }
-
-    Ok(())
 }
 
 pub fn run_clear(direction: StackListDirection, cli_session: Option<&str>) -> Result<(), CliError> {

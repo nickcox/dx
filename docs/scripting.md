@@ -13,17 +13,23 @@ storage and shell integration. For everyday interactive use, start with the
 | Code | Meaning |
 |---|---|
 | `0` | The command produced its result. For `dx resolve`, that means **exactly one** directory resolved. |
-| `1` | The command failed. A diagnostic is on stderr, unless the failure is already on stdout in a machine-readable mode. |
+| `1` | The command failed. Expect a diagnostic on stderr unless the failure is reported on stdout in a machine-readable mode or the output pipe closed. |
 | `2` | Usage error — unknown subcommand, missing argument, bad flag value. Emitted by the argument parser before `dx` runs. |
 
 `--list` and `--json` choose how an outcome is presented. They never change
 whether the command succeeded. An ambiguous query has not resolved to one
 directory, so it exits non-zero in every mode.
 
-To tell ambiguity from a hard failure without parsing anything:
+If `dx` cannot write or flush its result to stdout, it exits `1`. A broken pipe
+is silent. For other output errors, `dx` tries to write one diagnostic to
+stderr. Output may be incomplete. A stack or bookmark change may already be
+saved. `dx` does not retry or undo it. Check the saved state before retrying:
+running `dx stack back` again could move back a second time.
 
-- **Ambiguity** writes to stdout and leaves stderr empty.
-- **A hard failure** writes to stderr and leaves stdout empty.
+When output succeeds, `dx resolve` reports ambiguity on stderr in plain mode
+and on stdout with `--list` or `--json`. A missing directory is reported on
+stderr in plain mode and with `--list`, but on stdout with `--json`. Other
+resolution errors go to stderr in every mode.
 
 ## Output Streams
 

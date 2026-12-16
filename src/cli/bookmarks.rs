@@ -7,7 +7,7 @@ use clap::{Subcommand, ValueHint};
 
 use crate::bookmarks::{self, storage};
 
-use super::CliError;
+use super::{CliError, CommandResult, output};
 
 #[derive(Debug, Subcommand)]
 pub enum BookmarksCommand {
@@ -32,7 +32,7 @@ pub enum BookmarksCommand {
 
 /// `--json` is declared once, globally, on the parent command, so it is accepted
 /// either side of the subcommand.
-pub fn run_bookmarks(command: Option<BookmarksCommand>, json: bool) -> Result<(), CliError> {
+pub fn run_bookmarks(command: Option<BookmarksCommand>, json: bool) -> CommandResult {
     match command {
         Some(BookmarksCommand::Add { name, path }) => run_add(&name, path.as_deref(), json),
         Some(BookmarksCommand::Remove { name }) => run_remove(&name, json),
@@ -43,7 +43,7 @@ pub fn run_bookmarks(command: Option<BookmarksCommand>, json: bool) -> Result<()
     }
 }
 
-fn run_add(name: &str, path: Option<&str>, json: bool) -> Result<(), CliError> {
+fn run_add(name: &str, path: Option<&str>, json: bool) -> CommandResult {
     let resolved = resolve_bookmark_path(path)?;
 
     // Echoing the canonical path is the only way the user sees that a symlink
@@ -60,7 +60,7 @@ fn run_add(name: &str, path: Option<&str>, json: bool) -> Result<(), CliError> {
     )
 }
 
-fn run_remove(name: &str, json: bool) -> Result<(), CliError> {
+fn run_remove(name: &str, json: bool) -> CommandResult {
     let removed = storage::update_store(|store| store.remove(name))?;
 
     // `exists` answers the question worth asking on removal: was this a live
@@ -76,12 +76,12 @@ fn run_remove(name: &str, json: bool) -> Result<(), CliError> {
     )
 }
 
-fn run_list(json: bool) -> Result<(), CliError> {
+fn run_list(json: bool) -> CommandResult {
     let store = storage::read_store()?;
     print_entries(&store.entries(), json)
 }
 
-fn run_prune(json: bool) -> Result<(), CliError> {
+fn run_prune(json: bool) -> CommandResult {
     let removed = storage::update_store(bookmarks::BookmarkStore::prune_stale)?;
 
     print_entries(&removed, json)
@@ -90,31 +90,30 @@ fn run_prune(json: bool) -> Result<(), CliError> {
 /// A single-bookmark operation reports one object, where the plural operations
 /// report an array of the same shape. Plain output stays the bare path, which is
 /// what a shell wants to capture.
-fn print_entry(entry: &bookmarks::BookmarkEntry, json: bool) -> Result<(), CliError> {
+fn print_entry(entry: &bookmarks::BookmarkEntry, json: bool) -> CommandResult {
     if json {
         let output =
             serde_json::to_string(&entry.to_serializable()?).map_err(CliError::BookmarksJson)?;
-        println!("{output}");
+        output::line(output)
     } else {
-        println!("{}", entry.path.display());
+        output::line(entry.path.display())
     }
-
-    Ok(())
 }
 
-fn print_entries(entries: &[bookmarks::BookmarkEntry], json: bool) -> Result<(), CliError> {
+fn print_entries(entries: &[bookmarks::BookmarkEntry], json: bool) -> CommandResult {
     if json {
         let output = serde_json::to_string(&bookmarks::to_serializable_entries(entries)?)
             .map_err(CliError::BookmarksJson)?;
-        println!("{output}");
+        output::line(output)
     } else {
-        for entry in entries {
-            let marker = if entry.exists { "" } else { " (missing)" };
-            println!("{} = {}{marker}", entry.name, entry.path.display());
-        }
+        output::emit(|out| {
+            for entry in entries {
+                let marker = if entry.exists { "" } else { " (missing)" };
+                writeln!(out, "{} = {}{marker}", entry.name, entry.path.display())?;
+            }
+            Ok(())
+        })
     }
-
-    Ok(())
 }
 
 fn current_dir() -> Result<PathBuf, CliError> {

@@ -15,15 +15,15 @@ pub fn run_init(
     command_not_found: bool,
     menu: bool,
     native_menu: bool,
-) -> Result<(), CliError> {
+) -> super::CommandResult {
     if native_menu && shell != Shell::Pwsh {
-        return Err(CliError::NativeMenuRequiresPwsh);
+        return Err(CliError::NativeMenuRequiresPwsh.into());
     }
 
     if command_not_found && matches!(shell, Shell::Bash | Shell::Zsh) {
-        eprintln!(
+        super::output::diagnostic(format_args!(
             "dx init: warning: ignoring --command-not-found because {shell:?} runs the handler in a subshell"
-        );
+        ));
     }
 
     let menu_mode = if menu {
@@ -48,25 +48,21 @@ pub fn run_init(
         DEFAULT_PWSH_MENU_KEY.to_string()
     };
 
-    print!(
-        "{}",
-        hooks::generate(
-            shell,
-            &HookOptions {
-                command_not_found,
-                menu_mode,
-                mappings,
-                pwsh_menu_key,
-                native_max_results: config.menu.max_results,
-                native_item_max_len: config.menu.item_max_len,
-                // Decided here rather than at use time, so a shell without
-                // zoxide simply never gets `z` and `cdf`.
-                frecency: crate::frecency::frecency_commands_available(),
-            },
-            &super::completion_script(shell),
-        )
-    );
-    Ok(())
+    super::output::text(&hooks::generate(
+        shell,
+        &HookOptions {
+            command_not_found,
+            menu_mode,
+            mappings,
+            pwsh_menu_key,
+            native_max_results: config.menu.max_results,
+            native_item_max_len: config.menu.item_max_len,
+            // Decided here rather than at use time, so a shell without
+            // zoxide simply never gets `z` and `cdf`.
+            frecency: crate::frecency::frecency_commands_available(),
+        },
+        &super::completion_script(shell),
+    ))
 }
 
 /// `dx init` output is evaluated by shell profiles, so a broken config file must
@@ -76,7 +72,9 @@ fn load_config_leniently() -> AppConfig {
     match AppConfig::load_file() {
         Ok(config) => config,
         Err(error) => {
-            eprintln!("dx init: warning: ignoring config file: {error}");
+            super::output::diagnostic(format_args!(
+                "dx init: warning: ignoring config file: {error}"
+            ));
             AppConfig::default()
         }
     }
@@ -98,7 +96,9 @@ fn menu_command_mappings(
     };
     Ok(
         parse_menu_command_mappings(raw, shell).unwrap_or_else(|error| {
-            eprintln!("dx init: warning: ignoring menu.command_mappings: {error}");
+            super::output::diagnostic(format_args!(
+                "dx init: warning: ignoring menu.command_mappings: {error}"
+            ));
             Vec::new()
         }),
     )
@@ -113,7 +113,9 @@ fn pwsh_menu_key(from_file: Option<&str>) -> Result<String, CliError> {
         return Ok(DEFAULT_PWSH_MENU_KEY.to_string());
     };
     Ok(parse_pwsh_menu_key(raw).unwrap_or_else(|error| {
-        eprintln!("dx init: warning: ignoring menu.pwsh_key: {error}");
+        super::output::diagnostic(format_args!(
+            "dx init: warning: ignoring menu.pwsh_key: {error}"
+        ));
         DEFAULT_PWSH_MENU_KEY.to_string()
     }))
 }
@@ -132,7 +134,10 @@ mod tests {
         let error = run_init(Shell::Bash, false, true, false)
             .expect_err("invalid mappings must fail when the menu is enabled");
 
-        assert!(matches!(error, CliError::MenuCommandMappings(_)));
+        assert!(matches!(
+            error,
+            crate::cli::output::Failure::Command(CliError::MenuCommandMappings(_))
+        ));
     }
 
     #[test]
@@ -149,6 +154,9 @@ mod tests {
         let error =
             run_init(Shell::Bash, false, false, true).expect_err("--native-menu is pwsh-only");
 
-        assert!(matches!(error, CliError::NativeMenuRequiresPwsh));
+        assert!(matches!(
+            error,
+            crate::cli::output::Failure::Command(CliError::NativeMenuRequiresPwsh)
+        ));
     }
 }
