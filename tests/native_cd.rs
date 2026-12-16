@@ -50,6 +50,14 @@ exec "$REAL_DX" "$@"
     )
     .unwrap();
     fs::set_permissions(shim, fs::Permissions::from_mode(0o755)).unwrap();
+    // Let the host find the shell, then restrict command lookup to the fixture.
+    let fixture_path = std::env::join_paths([&root])
+        .expect("native cd fixture requires a checkout path without ':'");
+    let set_path = if shell == "fish" {
+        "set -gx PATH \"$FIXTURE_PATH\""
+    } else {
+        "export PATH=\"$FIXTURE_PATH\""
+    };
     let visits = root.join("visits");
     let mut failures = Vec::new();
     let mut cases: Vec<_> = [
@@ -165,7 +173,7 @@ exec "$REAL_DX" "$@"
             let operands = if wrapped { args } else { native };
             let status = if shell == "fish" { "$status" } else { "$?" };
             let script = format!(
-                "{setup}; cd {start} || exit 90; printf '%s\\n' \"$PWD\"; true > \"$ROOT/visits\"; {lookup_setup}\ncd {operands} >/dev/null; printf '%s\\n%s\\n' {status} \"$PWD\"; /bin/pwd -P"
+                "{set_path}; {setup}; cd {start} || exit 90; printf '%s\\n' \"$PWD\"; true > \"$ROOT/visits\"; {lookup_setup}\ncd {operands} >/dev/null; printf '%s\\n%s\\n' {status} \"$PWD\"; /bin/pwd -P"
             );
             let out = common::command(shell)
                 .args(options)
@@ -173,10 +181,7 @@ exec "$REAL_DX" "$@"
                 .current_dir(&root)
                 .env("ROOT", &root)
                 .env("REAL_DX", common::dx_bin())
-                .env(
-                    "PATH",
-                    format!("{}:{}", root.display(), std::env::var("PATH").unwrap()),
-                )
+                .env("FIXTURE_PATH", &fixture_path)
                 .env("HOME", &root)
                 .env("ZDOTDIR", &root)
                 .env_remove("CDPATH")
