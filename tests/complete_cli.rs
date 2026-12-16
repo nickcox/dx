@@ -140,7 +140,7 @@ fn complete_paths_returns_abbreviation_matches() {
 
     let output = common::dx()
         .args(["complete", "paths", "pr/al"])
-        .env("DX_SEARCH_ROOTS", root.display().to_string())
+        .env("DX_SEARCH_ROOTS", "root")
         .current_dir(temp.path())
         .output()
         .expect("run complete paths");
@@ -167,7 +167,7 @@ fn complete_paths_no_match_returns_empty() {
 
     let output = common::dx()
         .args(["complete", "paths", "zzz"])
-        .env("DX_SEARCH_ROOTS", root.display().to_string())
+        .env("DX_SEARCH_ROOTS", "root")
         .current_dir(temp.path())
         .output()
         .expect("run complete paths empty");
@@ -457,7 +457,7 @@ fn complete_paths_returns_delimiter_aware_matches() {
 
     let output = common::dx()
         .args(["complete", "paths", "cd-e"])
-        .env("DX_SEARCH_ROOTS", root.display().to_string())
+        .env("DX_SEARCH_ROOTS", "root")
         .current_dir(temp.path())
         .output()
         .expect("run complete paths delimiter-aware");
@@ -476,7 +476,7 @@ fn complete_paths_returns_doubled_period_matches() {
 
     let output = common::dx()
         .args(["complete", "paths", "p..shell"])
-        .env("DX_SEARCH_ROOTS", root.display().to_string())
+        .env("DX_SEARCH_ROOTS", "root")
         .env("DX_CASE_SENSITIVE", "false")
         .current_dir(temp.path())
         .output()
@@ -509,7 +509,7 @@ fn complete_paths_offers_bookmark_by_prefix_and_exact_name() {
     for query in ["wo", "work"] {
         let output = common::dx()
             .args(["complete", "paths", query])
-            .env("DX_BOOKMARKS_FILE", store.display().to_string())
+            .env("DX_BOOKMARKS_FILE", &store)
             .current_dir(&cwd)
             .output()
             .expect("run complete paths with bookmark prefix");
