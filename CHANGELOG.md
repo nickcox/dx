@@ -25,11 +25,10 @@ are always listed under **Breaking**.
   paths to other users. Unsafe storage can now prevent history recording.
 - Explicit prefixes such as `./` now restrict resolution and path completion
   to the named location. Use `pr/dx` rather than `./pr/dx` to search other roots.
-- Rust callers with exhaustive matches must add arms for these new variants
-  or use a wildcard arm:
-  - `dx::cli::CliError`: `UnsafeHookPath`, `InvalidHookCommand` and
-    `ConflictingStackSessions`.
-  - `dx::stacks::storage::StorageError`: `LockSession { .. }`.
+- The previous Rust module paths have been removed. `dx::run() -> i32` is
+  the only documented Rust entry point. `dx::internal` is unsupported and
+  exists only for the project's tests and benchmarks. Use the `dx` CLI for
+  automation.
 
 ### Upgrade from v0.13.0
 
