@@ -23,17 +23,11 @@ fn main() {
     let elapsed = started.elapsed();
     let per_query = elapsed / (iterations * sample_queries.len() as u32);
 
-    println!(
-        "resolve latency benchmark: total={:?}, per_query={:?}",
-        elapsed, per_query
-    );
+    println!("resolve latency benchmark: total={elapsed:?}, per_query={per_query:?}");
 
     let threshold = Duration::from_millis(50);
     if per_query > threshold {
-        eprintln!(
-            "per-query latency {:?} exceeded threshold {:?}",
-            per_query, threshold
-        );
+        eprintln!("per-query latency {per_query:?} exceeded threshold {threshold:?}");
         std::process::exit(1);
     }
 }

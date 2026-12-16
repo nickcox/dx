@@ -35,8 +35,6 @@ fn typical_queries_complete_under_50ms_per_query() {
 
     assert!(
         per_query <= Duration::from_millis(50),
-        "per-query latency {:?} exceeded 50ms (total {:?})",
-        per_query,
-        elapsed
+        "per-query latency {per_query:?} exceeded 50ms (total {elapsed:?})"
     );
 }

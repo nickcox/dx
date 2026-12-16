@@ -52,17 +52,16 @@ fn menu_with_valid_dx_command_without_tty_returns_noop() {
             ])
             .current_dir(cwd.path())
             .output()
-            .unwrap_or_else(|_| panic!("dx menu should run for buffer '{}'", cmd));
+            .unwrap_or_else(|_| panic!("dx menu should run for buffer '{cmd}'"));
 
-        assert!(output.status.success(), "should succeed for '{}'", cmd);
+        assert!(output.status.success(), "should succeed for '{cmd}'");
         let stdout = String::from_utf8_lossy(&output.stdout);
         let parsed: serde_json::Value = serde_json::from_str(stdout.trim())
-            .unwrap_or_else(|_| panic!("should be valid JSON for '{}': {stdout}", cmd));
+            .unwrap_or_else(|_| panic!("should be valid JSON for '{cmd}': {stdout}"));
         assert_eq!(
             parsed,
             serde_json::json!({ "action": "noop" }),
-            "non-TTY context should produce noop for '{}'",
-            cmd
+            "non-TTY context should produce noop for '{cmd}'"
         );
     }
 }
