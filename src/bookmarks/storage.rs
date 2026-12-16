@@ -184,9 +184,14 @@ fn write_at(target: &Path, store: &BookmarkStore) -> Result<(), StorageError> {
 }
 
 fn non_empty_env_path(name: &str) -> Option<PathBuf> {
-    let value = env::var(name).ok()?;
-    let trimmed = value.trim();
-    (!trimmed.is_empty()).then(|| PathBuf::from(trimmed))
+    let value = env::var_os(name)?;
+    match value.to_str() {
+        Some(text) => {
+            let trimmed = text.trim();
+            (!trimmed.is_empty()).then(|| PathBuf::from(trimmed))
+        }
+        None => Some(PathBuf::from(value)),
+    }
 }
 
 fn bookmark_override_path() -> Option<PathBuf> {
@@ -205,7 +210,7 @@ fn bookmark_data_dir_path() -> Option<PathBuf> {
 mod tests {
     use std::collections::BTreeMap;
 
-    use crate::test_support::{self, ScopedProcess, TempDir};
+    use crate::test_support::{self, TempDir};
 
     use super::*;
 
@@ -214,46 +219,73 @@ mod tests {
     }
 
     #[test]
-    fn bookmark_file_path_prefers_dx_bookmarks_file_override() {
-        let mut process = ScopedProcess::new();
-        let temp = make_temp_dir("path-override");
-        let override_path = temp.path().join("custom/bookmarks.toml");
+    #[ignore = "run by check_path with an isolated environment"]
+    fn path_child() {
+        let expected = env::var_os("EXPECTED_BOOKMARK_PATH").unwrap();
+        assert_eq!(bookmark_file_path(), PathBuf::from(expected));
+    }
 
-        process.set("DX_BOOKMARKS_FILE", &override_path);
-        process.set("XDG_DATA_HOME", temp.path().join("xdg"));
-
-        let path = bookmark_file_path();
-        assert_eq!(path, override_path);
+    fn check_path(file: Option<&Path>, data: &Path, expected: &Path) {
+        let temp = make_temp_dir("discovery");
+        let mut child = std::process::Command::new(env::current_exe().unwrap());
+        child
+            .current_dir(temp.path())
+            .args([
+                "--ignored",
+                "--exact",
+                "bookmarks::storage::tests::path_child",
+            ])
+            .env("HOME", temp.path())
+            .env_remove("DX_BOOKMARKS_FILE")
+            .env("XDG_DATA_HOME", data)
+            .env("EXPECTED_BOOKMARK_PATH", expected);
+        if let Some(file) = file {
+            child.env("DX_BOOKMARKS_FILE", file);
+        }
+        let output = child.output().unwrap();
+        assert!(
+            output.status.success() && String::from_utf8_lossy(&output.stdout).contains("1 passed"),
+            "{output:?}"
+        );
     }
 
     #[test]
-    fn bookmark_file_path_uses_xdg_data_home_when_override_unset() {
-        let mut process = ScopedProcess::new();
-        let temp = make_temp_dir("path-xdg");
+    fn bookmark_file_path_trims_valid_paths_and_skips_blank_overrides() {
+        let data = Path::new(" data ");
+        let fallback = Path::new("data/dx/bookmarks.toml");
+        check_path(
+            Some(Path::new(" custom/store ")),
+            data,
+            Path::new("custom/store"),
+        );
+        check_path(Some(Path::new(" \t")), data, fallback);
+        check_path(None, data, fallback);
+    }
 
-        process.remove("DX_BOOKMARKS_FILE");
-        process.set("XDG_DATA_HOME", temp.path());
+    #[cfg(unix)]
+    #[test]
+    fn bookmark_file_path_preserves_native_bytes() {
+        use std::os::unix::ffi::OsStrExt;
+        let path = Path::new(std::ffi::OsStr::from_bytes(b"bad-\xff"));
+        check_path(Some(path), Path::new("data"), path);
+        check_path(None, path, &path.join("dx/bookmarks.toml"));
+    }
 
-        let path = bookmark_file_path();
-        assert_eq!(path, temp.path().join("dx").join("bookmarks.toml"));
+    fn acquire(path: &Path) -> io::Result<common::lock::Guard> {
+        common::lock::acquire(path, Duration::ZERO)
     }
 
     #[test]
     fn read_missing_file_returns_empty_store() {
-        let mut process = ScopedProcess::new();
         let temp = make_temp_dir("read-missing");
         let file = temp.path().join("bookmarks.toml");
 
-        process.set("DX_BOOKMARKS_FILE", &file);
-        process.remove("XDG_DATA_HOME");
-
-        let store = read_store().expect("read missing store");
+        let store = read_at(&file).expect("read missing store");
         assert!(store.entries().is_empty());
     }
 
     #[test]
     fn write_then_read_round_trip_preserves_bookmarks() {
-        let mut process = ScopedProcess::new();
         let temp = make_temp_dir("round-trip");
         let file = temp.path().join("bookmarks.toml");
 
@@ -273,45 +305,37 @@ mod tests {
         );
         let store = BookmarkStore::from_paths(map);
 
-        process.set("DX_BOOKMARKS_FILE", &file);
-        process.remove("XDG_DATA_HOME");
-        write_at(&bookmark_file_path(), &store).expect("write store");
-        let loaded = read_store().expect("read store");
+        write_at(&file, &store).expect("write store");
+        let loaded = read_at(&file).expect("read store");
 
         assert_eq!(loaded, store);
     }
 
     #[test]
     fn read_corrupt_file_returns_error() {
-        let mut process = ScopedProcess::new();
         let temp = make_temp_dir("corrupt");
         let file = temp.path().join("bookmarks.toml");
         fs::write(&file, "{invalid toml").expect("write corrupt file");
 
-        process.set("DX_BOOKMARKS_FILE", &file);
-        process.remove("XDG_DATA_HOME");
-
-        let err = read_store().expect_err("corrupt file should fail");
+        let err = read_at(&file).expect_err("corrupt file should fail");
         assert!(matches!(err, StorageError::ParseStore { .. }));
     }
 
     #[test]
     fn read_store_rejects_invalid_names_and_relative_paths() {
-        let mut process = ScopedProcess::new();
         let temp = make_temp_dir("invalid-values");
         let file = temp.path().join("bookmarks.toml");
-        process.set("DX_BOOKMARKS_FILE", &file);
 
         fs::write(&file, "[bookmarks]\n'bad name' = '/tmp'\n").expect("write invalid name store");
         assert!(matches!(
-            read_store(),
+            read_at(&file),
             Err(StorageError::InvalidBookmark { .. })
         ));
 
         fs::write(&file, "[bookmarks]\nvalid = 'relative/path'\n")
             .expect("write relative path store");
         assert!(matches!(
-            read_store(),
+            read_at(&file),
             Err(StorageError::InvalidBookmark { .. })
         ));
     }
@@ -322,11 +346,8 @@ mod tests {
         use std::ffi::OsString;
         use std::os::unix::ffi::OsStringExt;
 
-        let mut process = ScopedProcess::new();
         let temp = make_temp_dir("non-utf8");
         let file = temp.path().join("bookmarks.toml");
-        process.set("DX_BOOKMARKS_FILE", &file);
-        process.remove("XDG_DATA_HOME");
 
         let mut map = BTreeMap::new();
         map.insert(
@@ -373,13 +394,11 @@ mod tests {
 
     #[test]
     fn writer_contention_times_out_but_reads_do_not_lock() {
-        let mut process = ScopedProcess::new();
         let temp = make_temp_dir("contention");
         let file = temp.path().join("custom.toml");
-        process.set("DX_BOOKMARKS_FILE", &file);
         let sibling = temp.path().join("custom.toml.lock");
         let guard = common::lock::acquire(&sibling, Duration::ZERO).unwrap();
-        assert_eq!(read_store().unwrap(), BookmarkStore::default());
+        assert_eq!(read_at(&file).unwrap(), BookmarkStore::default());
         let err = update_at(
             &file,
             |path| common::lock::acquire(path, Duration::from_millis(20)),
@@ -392,28 +411,23 @@ mod tests {
         assert!(!file.exists());
         drop(guard);
         assert!(sibling.exists());
-        update_store(|store| store.set("proj", temp.path())).unwrap();
+        update_at(&file, acquire, |store| store.set("proj", temp.path())).unwrap();
     }
 
     #[test]
     fn update_creates_parent_but_only_writes_changes() {
-        let mut process = ScopedProcess::new();
         let temp = make_temp_dir("create-parent");
         let file = temp.path().join("nested/path/bookmarks.toml");
 
-        process.set("DX_BOOKMARKS_FILE", &file);
-        process.remove("XDG_DATA_HOME");
-
-        update_store(BookmarkStore::prune_stale).unwrap();
+        update_at(&file, acquire, BookmarkStore::prune_stale).unwrap();
         assert!(!file.exists());
-        update_store(|store| store.set("proj", temp.path())).unwrap();
+        update_at(&file, acquire, |store| store.set("proj", temp.path())).unwrap();
 
         assert!(file.exists());
     }
 
     #[test]
     fn write_store_replace_failure_preserves_last_known_good_target() {
-        let mut process = ScopedProcess::new();
         let temp = make_temp_dir("replace-failure");
         let file = temp.path().join("bookmarks.toml");
         let original = "# persisted\n[bookmarks]\n";
@@ -422,10 +436,7 @@ mod tests {
         let target = temp.path().join("next");
         fs::create_dir_all(&target).expect("create bookmark target");
 
-        let add = || update_store(|store| store.set("beta", &target));
-
-        process.set("DX_BOOKMARKS_FILE", &file);
-        process.remove("XDG_DATA_HOME");
+        let add = || update_at(&file, acquire, |store| store.set("beta", &target));
 
         let err = crate::common::with_replace_failure_injection_for_tests(add)
             .expect_err("replace failure should surface");

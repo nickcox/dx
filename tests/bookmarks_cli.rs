@@ -3,6 +3,39 @@ use std::path::Path;
 
 mod common;
 
+#[cfg(unix)]
+#[test]
+fn non_utf8_override_never_prunes_or_locks_the_fallback_store() {
+    use std::os::unix::ffi::OsStrExt;
+
+    let temp = common::temp_dir("bookmarks-native-override");
+    let fallback = temp.path().join("dx/bookmarks.toml");
+    fs::create_dir_all(fallback.parent().unwrap()).unwrap();
+    let sentinel = format!(
+        "[bookmarks]\nsentinel = '{}/missing'\n",
+        temp.path().display()
+    );
+    fs::write(&fallback, &sentinel).unwrap();
+    let file = temp.path().join(std::ffi::OsStr::from_bytes(b"store-\xff"));
+    // Some filesystems reject this name. Neither outcome permits a fallback.
+    let output = common::dx()
+        .args(["bookmarks", "prune"])
+        .current_dir(temp.path())
+        .env("DX_BOOKMARKS_FILE", &file)
+        .env("XDG_DATA_HOME", temp.path())
+        .output()
+        .unwrap();
+    assert_eq!(
+        fs::read_to_string(&fallback).unwrap(),
+        sentinel,
+        "{output:?}"
+    );
+    assert!(
+        !fallback.with_extension("toml.lock").try_exists().unwrap(),
+        "{output:?}"
+    );
+}
+
 #[test]
 fn concurrent_bookmark_writers_preserve_each_others_changes() {
     use std::sync::Barrier;
