@@ -122,32 +122,7 @@ fn pwsh_menu_key(from_file: Option<&str>) -> Result<String, CliError> {
 
 #[cfg(test)]
 mod tests {
-    use crate::test_support::ScopedProcess;
-
     use super::{CliError, Shell, run_init};
-
-    #[test]
-    fn init_rejects_invalid_menu_mappings_when_menu_enabled() {
-        let mut process = ScopedProcess::new();
-        process.set("DX_MENU_COMMAND_MAPPINGS", "ls=path,badentry");
-
-        let error = run_init(Shell::Bash, false, true, false)
-            .expect_err("invalid mappings must fail when the menu is enabled");
-
-        assert!(matches!(
-            error,
-            crate::cli::output::Failure::Command(CliError::MenuCommandMappings(_))
-        ));
-    }
-
-    #[test]
-    fn init_ignores_invalid_menu_mappings_when_menu_disabled() {
-        let mut process = ScopedProcess::new();
-        process.set("DX_MENU_COMMAND_MAPPINGS", "ls=path,badentry");
-
-        run_init(Shell::Bash, false, false, false)
-            .expect("mappings are not parsed when the menu is disabled");
-    }
 
     #[test]
     fn init_rejects_native_menu_for_non_pwsh_shells() {

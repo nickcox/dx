@@ -187,13 +187,15 @@ mod tests {
 
     #[test]
     fn unavailable_zoxide_provider_reports_false() {
-        let provider = ZoxideProvider::with_binary("dx-zoxide-missing-for-test");
+        let temp = crate::test_support::temp_dir("missing-zoxide");
+        let provider = ZoxideProvider::with_binary(temp.path().join("zoxide").to_str().unwrap());
         assert!(!provider.is_available());
     }
 
     #[test]
     fn unavailable_zoxide_provider_returns_empty_query_results() {
-        let provider = ZoxideProvider::with_binary("dx-zoxide-missing-for-test");
+        let temp = crate::test_support::temp_dir("missing-zoxide");
+        let provider = ZoxideProvider::with_binary(temp.path().join("zoxide").to_str().unwrap());
         assert!(provider.query("proj").is_empty());
     }
 

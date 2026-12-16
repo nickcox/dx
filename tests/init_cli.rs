@@ -179,7 +179,11 @@ fn init_with_config(body: &str, args: &[&str], env: &[(&str, &str)]) -> std::pro
     std::fs::write(&file, body).expect("write config file");
 
     let mut command = common::dx();
-    command.args(["init"]).args(args).env("DX_CONFIG", &file);
+    command
+        .args(["init"])
+        .args(args)
+        .env_remove("PATH")
+        .env("DX_CONFIG", &file);
     for name in ["DX_MENU_COMMAND_MAPPINGS", "DX_PWSH_MENU_KEY"] {
         command.env_remove(name);
     }
@@ -199,7 +203,7 @@ fn config_file_settings_produce_the_same_script_as_the_environment() {
 
     let from_env = common::dx()
         .args(["init", "pwsh", "--menu"])
-        .env_remove("DX_CONFIG")
+        .env_remove("PATH")
         .env("DX_MENU_COMMAND_MAPPINGS", "ls=path,cat=file")
         .env("DX_PWSH_MENU_KEY", "F12")
         .output()
@@ -273,6 +277,19 @@ fn invalid_mappings_in_the_config_file_warn_rather_than_fail() {
         stderr.contains("warning: ignoring menu.command_mappings"),
         "stderr: {stderr}"
     );
+}
+
+#[test]
+fn init_ignores_invalid_menu_mappings_when_menu_disabled() {
+    let output = common::dx()
+        .args(["init", "bash"])
+        .env_remove("PATH")
+        .env("DX_MENU_COMMAND_MAPPINGS", "ls=path,badentry")
+        .output()
+        .expect("run init bash");
+
+    assert!(output.status.success());
+    assert!(!output.stdout.is_empty());
 }
 
 #[test]

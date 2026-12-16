@@ -57,7 +57,7 @@ mod tests {
     fn includes_bookmark_match_when_present() {
         let temp = test_support::temp_dir("complete-paths-bookmark");
         let mut process = test_support::ScopedProcess::new();
-        let target = temp.path().join("work");
+        let target = temp.path().join("acme");
         fs::create_dir_all(&target).expect("create target");
         let target = fs::canonicalize(&target).expect("canonical target");
 

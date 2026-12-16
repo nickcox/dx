@@ -89,14 +89,15 @@ mod tests {
         process.set("XDG_RUNTIME_DIR", &runtime);
 
         let dir = storage::ensure_session_dir().expect("session dir");
+        let root = std::path::Path::new(if cfg!(windows) { "C:/" } else { "/" });
         let stack = SessionStack {
-            cwd: Some(temp.path().join("now")),
+            cwd: Some(root.join("now")),
             undo: Vec::new(),
-            redo: vec![temp.path().join("scratch"), temp.path().join("projects/dx")],
+            redo: vec![root.join("scratch"), root.join("projects/dx")],
         };
         storage::write_session(&dir, "s1", &stack).expect("write session");
 
         let output = complete(Some("s1"), StackDirection::Forward, Some("proj"));
-        assert_eq!(output, vec![temp.path().join("projects/dx")]);
+        assert_eq!(output, vec![root.join("projects/dx")]);
     }
 }

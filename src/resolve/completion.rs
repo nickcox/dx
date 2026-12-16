@@ -220,16 +220,8 @@ mod tests {
     use super::*;
 
     fn create_resolver_with_roots_and_bookmarks(roots: Vec<PathBuf>) -> Resolver {
-        create_resolver_with_roots_and_bookmarks_and_case_sensitivity(roots, true)
-    }
-
-    fn create_resolver_with_roots_and_bookmarks_and_case_sensitivity(
-        roots: Vec<PathBuf>,
-        case_sensitive: bool,
-    ) -> Resolver {
         Resolver::from_config(&AppConfig {
             search_roots: roots,
-            resolve: crate::config::ResolveOptions { case_sensitive },
             ..AppConfig::default()
         })
     }
@@ -568,10 +560,17 @@ mod tests {
         let target = root.join("cd-extras");
         fs::create_dir_all(&target).expect("create target");
 
-        let resolver = create_resolver_with_roots_and_bookmarks(vec![root]);
-        let out = resolver.collect_completion_candidates("cd-e");
+        let resolver = Resolver::without_bookmarks(AppConfig {
+            search_roots: vec![root],
+            ..AppConfig::default()
+        });
+        let out = resolver.collect_completion_candidates_with_limit_and_cwd(
+            "cd-e",
+            None,
+            Some(temp.path()),
+        );
 
-        assert_eq!(out, vec![target]);
+        assert_eq!(out.paths, vec![target]);
     }
 
     #[test]
@@ -581,11 +580,20 @@ mod tests {
         let target = root.join("PowerShell");
         fs::create_dir_all(&target).expect("create target");
 
-        let resolver =
-            create_resolver_with_roots_and_bookmarks_and_case_sensitivity(vec![root], false);
-        let out = resolver.collect_completion_candidates("p..shell");
+        let resolver = Resolver::without_bookmarks(AppConfig {
+            search_roots: vec![root],
+            resolve: crate::config::ResolveOptions {
+                case_sensitive: false,
+            },
+            ..AppConfig::default()
+        });
+        let out = resolver.collect_completion_candidates_with_limit_and_cwd(
+            "p..shell",
+            None,
+            Some(temp.path()),
+        );
 
-        assert_eq!(out, vec![target]);
+        assert_eq!(out.paths, vec![target]);
     }
 
     #[test]
