@@ -287,20 +287,31 @@ Valid mapping modes are `path`, `directory`, and `file`. See
 `dx init` only ever prints shell code; it does not edit your profile, so
 removing it is a matter of deleting the line you added and starting a new shell.
 
-To drop it from the shell you are in without restarting, unset what the hooks
-defined:
+To remove the navigation functions without restarting, run the commands for
+your shell. Restart to remove completion and menu bindings too.
+
+Bash and Zsh:
 
 ```bash
 unset -f cd up back forward cd- cd+ cdf z cdr 2>/dev/null
-unset -f __dx_push_pwd __dx_nav_wrapper __dx_stack_wrapper __dx_jump_mode \
-         __dx_cd_native __dx_complete_first 2>/dev/null
+unset -f __dx_record_visit __dx_visit __dx_nav_wrapper __dx_jump_mode \
+         __dx_stack_run __dx_stack_wrapper 2>/dev/null
+if [ -n "${BASH_VERSION:-}" ]; then unset -f __dx_cd_exact; fi
 unset DX_SESSION
 ```
 
+Fish: if you enabled `--command-not-found`, run `functions -e fish_command_not_found`
+first. Then restore the saved `cd` function and remove the navigation helpers:
+
 ```fish
 functions -e cd up back forward cd- cd+ cdf z cdr
+functions -c __dx_fish_cd cd
+functions -e __dx_fish_cd __dx_cd_native __dx_is_path_like __dx_record_visit \
+    __dx_visit __dx_nav_wrapper __dx_jump_mode __dx_stack_run __dx_stack_wrapper
 set -e DX_SESSION
 ```
+
+PowerShell:
 
 ```powershell
 Remove-Module dx

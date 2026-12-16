@@ -29,9 +29,11 @@ original arguments. All four shells stop without retrying if
 `dx --hook-path resolve` returns status 3 (unsafe path). PowerShell reports
 `UnsafeHookPath` for `cd` in this case.
 
-Bash, Zsh and Fish use the checked interface only for `cd` resolution.
-PowerShell also checks unknown-command resolution, jumps and stack operations.
-It decodes paths as UTF-8 regardless of the console encoding. See the
+All four shells use the checked interface for `cd`, `up`, recent and frequent
+jumps, and history recording and traversal. Fish and PowerShell also use it to
+resolve unknown commands. Interactive completion still requests lists.
+
+PowerShell decodes paths as UTF-8 regardless of the console encoding. See the
 [PowerShell setup notes](../docs/shell-setup.md) for `up` error redirection
 and behaviour in restricted hosts.
 

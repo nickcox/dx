@@ -6,14 +6,38 @@ use std::{
     fs,
     os::unix::{fs::PermissionsExt, process::CommandExt},
     path::Path,
-    process::Stdio,
+    process::{Command, Stdio},
     time::{Duration, Instant},
 };
 
+fn run(root: &Path, cmd: &mut Command, stdout: &str) {
+    let mut child = cmd
+        .stdin(Stdio::null())
+        .stdout(fs::File::create(root.join(stdout)).unwrap())
+        .stderr(fs::File::create(root.join("errors")).unwrap())
+        .spawn()
+        .unwrap();
+    let deadline = Instant::now() + Duration::from_secs(10);
+    loop {
+        if let Some(status) = child.try_wait().unwrap() {
+            assert!(
+                status.success(),
+                "{cmd:?} {status}: {}",
+                fs::read_to_string(root.join("errors")).unwrap()
+            );
+            return;
+        }
+        if Instant::now() >= deadline {
+            let _ = child.kill();
+            let _ = child.wait();
+            panic!("{cmd:?} timed out");
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
 fn hook(root: &Path, shell: &str) {
-    let out = common::dx().args(["init", shell]).output().unwrap();
-    assert!(out.status.success());
-    fs::write(root.join("hook"), out.stdout).unwrap();
+    run(root, common::dx().args(["init", shell]), "hook");
 }
 
 #[test]
@@ -22,12 +46,14 @@ fn history_only_notifies_watchers_for_real_changes() {
         if !common::optional_tool_available(shell) {
             continue;
         }
-        let tmp = common::temp_dir("hook-watch");
+        let tmp = tempfile::Builder::new()
+            .prefix("hook-watch-")
+            .permissions(fs::Permissions::from_mode(0o700))
+            .tempdir_in(env!("CARGO_MANIFEST_DIR"))
+            .unwrap();
         let root = common::canonical(tmp.path());
         hook(&root, shell);
-        let origin = root.join("origin");
         let dest = root.join("destination");
-        fs::create_dir(&origin).unwrap();
         fs::create_dir(&dest).unwrap();
         let (flag, watch, status) = if shell == "fish" {
             (
@@ -38,39 +64,64 @@ fn history_only_notifies_watchers_for_real_changes() {
         } else {
             ("-f", "chpwd() { echo \"$PWD\" >> \"$ROOT/events\"; }", "$?")
         };
-        for (action, expected) in [("forward 1", 3), ("back 1", 0)] {
-            common::write_session(
-                &root,
-                "test",
-                &dx::stacks::SessionStack {
-                    cwd: Some(origin.clone()),
-                    undo: vec![dest.clone()],
-                    redo: vec![root.join("bad\n")],
-                },
-            );
+        for (action, expected, deleted) in [
+            ("forward 1", 3, false),
+            ("back 1", 0, false),
+            ("forward 1", 3, true),
+            ("back 1", 0, true),
+        ] {
+            let origin = root.join(if deleted { "disposable" } else { "restricted" });
+            common::create_private_dir(&origin);
+            let setup = if deleted {
+                r#"rmdir "$ROOT/disposable""#
+            } else {
+                r#"chmod 600 "$ROOT/restricted""#
+            };
+            let mut state = dx::stacks::SessionStack {
+                cwd: Some(origin.clone()),
+                undo: vec![dest.clone()],
+                redo: vec![root.join("bad\n")],
+            };
+            common::write_session(&root, "test", &state);
+            let session = root.join("dx-sessions/test.json");
+            let before = fs::read(&session).unwrap();
             fs::write(root.join("events"), "").unwrap();
             let script = format!(
                 r#"
 source "$ROOT/hook"
 {watch}
-chmod 600 "$PWD" || exit 10
+{setup} || exit 10
 {action}
 printf '%s:%s' "{status}" "$PWD"
 "#
             );
-            let out = common::command(shell)
-                .args([flag, "-c", &script])
-                .env_remove("PWD")
-                .env("ROOT", &root)
-                .env("XDG_RUNTIME_DIR", &root)
-                .env("DX_SESSION", "test")
-                .current_dir(&origin)
-                .output()
-                .unwrap();
-            fs::set_permissions(&origin, fs::Permissions::from_mode(0o700)).unwrap();
+            run(
+                &root,
+                common::command(shell)
+                    .args([flag, "-c", &script])
+                    .env_remove("PWD")
+                    .env("ROOT", &root)
+                    .env("XDG_RUNTIME_DIR", &root)
+                    .env("DX_SESSION", "test")
+                    .current_dir(&origin),
+                "output",
+            );
+            if deleted {
+                assert!(!origin.exists());
+            } else {
+                fs::set_permissions(&origin, fs::Permissions::from_mode(0o700)).unwrap();
+            }
+            let out = fs::read_to_string(root.join("output")).unwrap();
+            let after = fs::read(&session).unwrap();
             let (end, events) = if expected == 0 {
+                state.undo().unwrap();
+                assert_eq!(
+                    serde_json::from_slice::<dx::stacks::SessionStack>(&after).unwrap(),
+                    state
+                );
                 (&dest, format!("{}\n", dest.display()))
             } else {
+                assert_eq!(after, before);
                 (&origin, String::new())
             };
             assert_eq!(
@@ -79,7 +130,7 @@ printf '%s:%s' "{status}" "$PWD"
                 "{shell} {action}: {out:?}"
             );
             assert_eq!(
-                String::from_utf8_lossy(&out.stdout),
+                out,
                 format!("{expected}:{}", end.display()),
                 "{shell} {action}: {out:?}"
             );
@@ -111,13 +162,12 @@ fn bash_only_corrects_spelling_for_native_operands() {
                 Ok(())
             });
         }
-        let mut child = cmd
-            .args([
-                "--noprofile",
-                "--norc",
-                "-i",
-                "-c",
-                r#"
+        cmd.args([
+            "--noprofile",
+            "--norc",
+            "-i",
+            "-c",
+            r#"
 source "$ROOT/hook"
 set -u
 shopt -u cdspell
@@ -155,35 +205,14 @@ back
 shopt -q cdspell || exit 25
 exit 0
 "#,
-            ])
-            .current_dir(&root)
-            .env_remove("PWD")
-            .env_remove("CDPATH")
-            .env("ROOT", &root)
-            .env("HISTFILE", "/dev/null")
-            .env_remove("PROMPT_COMMAND")
-            .env_remove("ENV")
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(fs::File::create(root.join("errors")).unwrap())
-            .spawn()
-            .unwrap();
-        let deadline = Instant::now() + Duration::from_secs(10);
-        loop {
-            if let Some(status) = child.try_wait().unwrap() {
-                assert!(
-                    status.success(),
-                    "{bash} {status}: {}",
-                    fs::read_to_string(root.join("errors")).unwrap()
-                );
-                break;
-            }
-            if Instant::now() >= deadline {
-                let _ = child.kill();
-                let _ = child.wait();
-                panic!("{bash} timed out");
-            }
-            std::thread::sleep(Duration::from_millis(10));
-        }
+        ])
+        .current_dir(&root)
+        .env_remove("PWD")
+        .env_remove("CDPATH")
+        .env("ROOT", &root)
+        .env("HISTFILE", "/dev/null")
+        .env_remove("PROMPT_COMMAND")
+        .env_remove("ENV");
+        run(&root, &mut cmd, "output");
     }
 }
