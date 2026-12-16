@@ -88,7 +88,7 @@ fn run_list(json: bool) -> Result<(), CliError> {
 
 fn run_prune(json: bool) -> Result<(), CliError> {
     let mut store = storage::read_store()?;
-    let removed = store.prune_stale();
+    let removed = store.prune_stale()?;
 
     // Only rewrite when something actually changed, so the common no-op does
     // not churn the store file.

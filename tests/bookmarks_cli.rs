@@ -283,6 +283,11 @@ fn bookmarks_prune_reports_and_removes_stale_entries() {
     let _ = add_bookmark(&store, temp.path(), "live", &live);
     let _ = add_bookmark(&store, temp.path(), "stale", &stale);
     fs::remove_dir_all(&stale).expect("remove stale target");
+    let file = live.join("file");
+    fs::create_dir(&file).unwrap();
+    let _ = add_bookmark(&store, temp.path(), "file", &file);
+    fs::remove_dir(&file).unwrap();
+    fs::write(&file, "regular file").unwrap();
 
     let prune = common::dx()
         .args(["bookmarks", "prune"])
@@ -294,7 +299,11 @@ fn bookmarks_prune_reports_and_removes_stale_entries() {
     assert!(prune.status.success());
     assert_eq!(
         String::from_utf8_lossy(&prune.stdout).trim(),
-        format!("stale = {} (missing)", stale.display())
+        format!(
+            "file = {} (missing)\nstale = {} (missing)",
+            file.display(),
+            stale.display()
+        )
     );
 
     let list = common::dx()
@@ -308,6 +317,40 @@ fn bookmarks_prune_reports_and_removes_stale_entries() {
     assert_eq!(
         String::from_utf8_lossy(&list.stdout).trim(),
         format!("live = {}", live.display())
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn bookmarks_prune_metadata_error_preserves_entire_store() {
+    let temp = common::temp_dir("bookmarks-prune-error");
+    let store = temp.path().join("bookmarks.toml");
+    for name in ["gone", "file", "live", "loop"] {
+        let path = temp.path().join(name);
+        fs::create_dir(&path).unwrap();
+        let _ = add_bookmark(&store, temp.path(), name, &path);
+        if name != "live" {
+            fs::remove_dir(&path).unwrap();
+        }
+    }
+    fs::write(temp.path().join("file"), "regular file").unwrap();
+    // A symlink loop fails metadata lookup even when running as root.
+    std::os::unix::fs::symlink("loop", temp.path().join("loop")).unwrap();
+    let before = fs::read(&store).unwrap();
+    let prune = common::dx()
+        .args(["bookmarks", "prune", "--json"])
+        .env("DX_BOOKMARKS_FILE", &store)
+        .current_dir(temp.path())
+        .output()
+        .unwrap();
+
+    assert_eq!(fs::read(&store).unwrap(), before);
+    assert!(!prune.status.success());
+    assert!(prune.stdout.is_empty());
+    let stderr = String::from_utf8_lossy(&prune.stderr);
+    assert!(
+        stderr.contains("failed to inspect bookmark") && stderr.contains("/loop"),
+        "{stderr}"
     );
 }
 

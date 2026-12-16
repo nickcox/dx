@@ -68,6 +68,12 @@ pub enum BookmarkError {
     PathNotDirectory(String),
     #[error("failed to canonicalize bookmark path {path}: {source}")]
     CanonicalizePath { path: String, source: io::Error },
+    #[error("failed to inspect bookmark {name} at {path}: {source}")]
+    InspectTarget {
+        name: String,
+        path: PathBuf,
+        source: io::Error,
+    },
     #[error("bookmark not found: {0}")]
     NotFound(String),
     #[error("bookmark path is not valid UTF-8 and cannot be stored: {0}")]
@@ -145,20 +151,45 @@ impl BookmarkStore {
             .collect()
     }
 
-    /// Drops every bookmark whose target is no longer a directory, returning
-    /// what was removed so the caller can say so rather than deleting silently.
-    pub fn prune_stale(&mut self) -> Vec<BookmarkEntry> {
-        let stale: Vec<BookmarkEntry> = self
-            .entries()
-            .into_iter()
-            .filter(|entry| !entry.exists)
-            .collect();
+    /// Remove confirmed stale targets only after checking every bookmark.
+    pub fn prune_stale(&mut self) -> Result<Vec<BookmarkEntry>, BookmarkError> {
+        self.prune_stale_with(|path| fs::metadata(path))
+    }
+
+    fn prune_stale_with(
+        &mut self,
+        metadata: impl Fn(&Path) -> io::Result<fs::Metadata>,
+    ) -> Result<Vec<BookmarkEntry>, BookmarkError> {
+        let mut stale = Vec::new();
+        for (name, path) in &self.bookmarks {
+            match metadata(path) {
+                Ok(info) if info.is_dir() => continue,
+                Ok(_) => {}
+                Err(err)
+                    if matches!(
+                        err.kind(),
+                        io::ErrorKind::NotFound | io::ErrorKind::NotADirectory
+                    ) => {}
+                Err(source) => {
+                    return Err(BookmarkError::InspectTarget {
+                        name: name.clone(),
+                        path: path.clone(),
+                        source,
+                    });
+                }
+            }
+            stale.push(BookmarkEntry {
+                name: name.clone(),
+                path: path.clone(),
+                exists: false,
+            });
+        }
 
         for entry in &stale {
             self.bookmarks.remove(&entry.name);
         }
 
-        stale
+        Ok(stale)
     }
 
     /// Live targets whose name starts with `prefix`, in name order — the map is
@@ -409,7 +440,7 @@ mod tests {
         let _ = store.set("gone", &gone).expect("set gone");
         fs::remove_dir_all(&gone).expect("remove gone target");
 
-        let removed = store.prune_stale();
+        let removed = store.prune_stale().unwrap();
         assert_eq!(removed.len(), 1);
         assert_eq!(removed[0].name, "gone");
         assert!(!removed[0].exists);
@@ -421,6 +452,65 @@ mod tests {
     }
 
     #[test]
+    fn prune_removes_child_of_non_directory_and_keeps_live_target() {
+        let temp = make_temp_dir("prune-not-a-directory");
+        let live = temp.path().to_path_buf();
+        let child = live.join("file").join("child");
+        let mut store = BookmarkStore::from_paths(
+            [
+                ("child".to_owned(), child.clone()),
+                ("live".to_owned(), live.clone()),
+            ]
+            .into(),
+        );
+
+        let removed = store
+            .prune_stale_with(|path| {
+                if path == child {
+                    Err(std::io::ErrorKind::NotADirectory.into())
+                } else {
+                    fs::metadata(path)
+                }
+            })
+            .unwrap();
+
+        assert_eq!(removed.len(), 1);
+        assert_eq!(removed[0].name, "child");
+        assert_eq!(store.bookmarks, [("live".to_owned(), live)].into());
+    }
+
+    #[test]
+    fn prune_denied_metadata_leaves_all_bookmarks_unchanged() {
+        use std::io;
+
+        let temp = make_temp_dir("prune-denied");
+        let root = temp.path();
+        fs::write(root.join("file"), "regular file").unwrap();
+        fs::create_dir(root.join("private")).unwrap();
+        let paths =
+            ["file", "gone", "live", "private"].map(|name| (name.to_owned(), root.join(name)));
+        fs::create_dir(root.join("live")).unwrap();
+        let mut store = BookmarkStore::from_paths(paths.into());
+        let before = store.bookmarks.clone();
+        let error = store
+            .prune_stale_with(|path| {
+                if path.ends_with("private") {
+                    Err(io::Error::new(
+                        io::ErrorKind::PermissionDenied,
+                        "access denied",
+                    ))
+                } else {
+                    fs::metadata(path)
+                }
+            })
+            .unwrap_err();
+
+        assert_eq!(store.bookmarks, before);
+        assert!(error.to_string().contains("private"));
+        assert!(error.to_string().contains("access denied"));
+    }
+
+    #[test]
     fn prune_stale_on_a_healthy_store_removes_nothing() {
         let temp = make_temp_dir("prune-healthy");
         let live = temp.path().join("live");
@@ -429,7 +519,7 @@ mod tests {
         let mut store = BookmarkStore::default();
         let _ = store.set("live", &live).expect("set live");
 
-        assert!(store.prune_stale().is_empty());
+        assert!(store.prune_stale().unwrap().is_empty());
         assert_eq!(store.entries().len(), 1);
     }
 

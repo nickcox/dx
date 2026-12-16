@@ -40,7 +40,7 @@ Add prints the canonical path, remove the stored path. Success exits 0; failure 
 
 ## Prune
 
-`dx bookmarks prune` prints and removes only stale entries using list formatting. No stale entries means success with no plain output. Neither reading nor adding a bookmark implicitly prunes others.
+`dx bookmarks prune` removes entries whose targets are missing or no longer directories and prints them in list format. If any target cannot be checked because of a permission or other unexpected I/O error, prune reports the bookmark, path and error on stderr, exits non-zero and leaves the entire store unchanged. No stale entries means success with no plain output. Neither reading nor adding a bookmark implicitly prunes others.
 
 ## Unreadable stores
 

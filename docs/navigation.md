@@ -288,8 +288,10 @@ dx bookmarks prune
 ```
 
 `prune` prints each bookmark it removed and does nothing when every target is
-present. It is never automatic — a missing target is often just an unmounted
-volume rather than a bookmark you want to lose.
+present. If a permission or other lookup error prevents `prune` from checking
+a target, it stops without changing the store. Pruning is never automatic
+because a missing target is often just an unmounted volume rather than a
+bookmark you want to lose.
 
 ## Inspect or Clear Session History
 
