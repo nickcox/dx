@@ -147,7 +147,7 @@ fn checked_path_rejects_invalid_native_bytes_before_display() {
 // Consume the internal prefix outside clap so generated completions stay unchanged.
 fn parse_and_run() -> CommandResult {
     let mut args: Vec<_> = std::env::args_os().collect();
-    if !args.get(1).is_some_and(|arg| arg == "--hook-path") {
+    if args.get(1).is_none_or(|arg| arg != "--hook-path") {
         return dispatch(Cli::parse_from(args), PathOutput::Ordinary);
     }
     args.remove(1);

@@ -63,7 +63,7 @@ pub fn generate(options: &HookOptions, clap_completion: &str) -> String {
     } else {
         render_pwsh_completion_bindings(frecency)
     };
-    let completion_bindings = format!("{}\n\n{}", clap_completion, navigation_completion_bindings);
+    let completion_bindings = format!("{clap_completion}\n\n{navigation_completion_bindings}");
 
     let script = apply_template_replacements(
         script,

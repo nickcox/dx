@@ -274,15 +274,15 @@ mod tests {
     fn atomic_write_error_mapping_dispatches_to_correct_closure() {
         let write_mapped = map_atomic_write_error(
             AtomicWriteError::Write(io::Error::other("write")),
-            |source| format!("write:{}", source),
-            |source| format!("replace:{}", source),
+            |source| format!("write:{source}"),
+            |source| format!("replace:{source}"),
         );
         assert_eq!(write_mapped, "write:write");
 
         let replace_mapped = map_atomic_write_error(
             AtomicWriteError::Replace(io::Error::other("replace")),
-            |source| format!("write:{}", source),
-            |source| format!("replace:{}", source),
+            |source| format!("write:{source}"),
+            |source| format!("replace:{source}"),
         );
         assert_eq!(replace_mapped, "replace:replace");
     }
