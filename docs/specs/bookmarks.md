@@ -28,7 +28,11 @@ Use one or more ASCII letters, digits, hyphens or underscores. `work_2` is valid
 
 ## Replacing the store
 
-Writes use a temporary file in the same directory and rename it over the target. Failure before replacement leaves the previous store intact. This avoids partial reads but does not guarantee protection against power loss or concurrent updates.
+`add`, `remove` and `prune` use a sibling lock file, for example `bookmarks.toml.lock`. Only writers that use the same lock are protected against lost updates. A writer waits up to two seconds to acquire the lock before reporting a timeout. It holds the lock from before it reads the store until the update finishes. Ordinary reads do not take the lock.
+
+Even a failed command or a no-op can create the directory and lock file. Leave the file in place. The operating system releases the lock when the writer exits. If permissions or a read-only filesystem prevent locking, the command can still inspect the store and report a no-op or an error, such as a missing bookmark. It never writes without the lock.
+
+An unchanged store is not rewritten. Writes use a temporary file in the same directory and rename it over the target. Failure before replacement leaves the previous store intact. This avoids partial reads but does not guarantee protection against power loss.
 
 ## Output
 

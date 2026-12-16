@@ -44,13 +44,11 @@ pub fn run_bookmarks(command: Option<BookmarksCommand>, json: bool) -> Result<()
 }
 
 fn run_add(name: &str, path: Option<&str>, json: bool) -> Result<(), CliError> {
-    let mut store = storage::read_store()?;
     let resolved = resolve_bookmark_path(path)?;
 
     // Echoing the canonical path is the only way the user sees that a symlink
     // was resolved, or which directory a bare `add` actually captured.
-    let canonical = store.set(name, &resolved)?;
-    storage::write_store(&store)?;
+    let canonical = storage::update_store(|store| store.set(name, &resolved))?;
 
     print_entry(
         &bookmarks::BookmarkEntry {
@@ -63,10 +61,7 @@ fn run_add(name: &str, path: Option<&str>, json: bool) -> Result<(), CliError> {
 }
 
 fn run_remove(name: &str, json: bool) -> Result<(), CliError> {
-    let mut store = storage::read_store()?;
-
-    let removed = store.remove(name)?;
-    storage::write_store(&store)?;
+    let removed = storage::update_store(|store| store.remove(name))?;
 
     // `exists` answers the question worth asking on removal: was this a live
     // bookmark or one that had already gone stale?
@@ -87,14 +82,7 @@ fn run_list(json: bool) -> Result<(), CliError> {
 }
 
 fn run_prune(json: bool) -> Result<(), CliError> {
-    let mut store = storage::read_store()?;
-    let removed = store.prune_stale()?;
-
-    // Only rewrite when something actually changed, so the common no-op does
-    // not churn the store file.
-    if !removed.is_empty() {
-        storage::write_store(&store)?;
-    }
+    let removed = storage::update_store(bookmarks::BookmarkStore::prune_stale)?;
 
     print_entries(&removed, json)
 }

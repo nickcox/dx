@@ -4,6 +4,50 @@ use std::path::Path;
 mod common;
 
 #[test]
+fn concurrent_bookmark_writers_preserve_each_others_changes() {
+    use std::sync::Barrier;
+
+    let temp = common::temp_dir("bookmarks-concurrent");
+    let store = temp.path().join("bookmarks.toml");
+    let stale = temp.path().join("stale");
+    fs::create_dir(&stale).unwrap();
+    add_bookmark(&store, temp.path(), "stale", &stale);
+    fs::remove_dir(stale).unwrap();
+    add_bookmark(&store, temp.path(), "remove", temp.path());
+
+    const ADDS: usize = 12;
+    let start = Barrier::new(ADDS + 2);
+    std::thread::scope(|scope| {
+        for i in 0..ADDS + 2 {
+            let mut command = common::dx();
+            command
+                .arg("bookmarks")
+                .current_dir(temp.path())
+                .env("DX_BOOKMARKS_FILE", &store);
+            if i < ADDS {
+                command.arg("add").arg(format!("proj{i}"));
+            } else if i == ADDS {
+                command.args(["remove", "remove"]);
+            } else {
+                command.arg("prune");
+            }
+            let start = &start;
+            scope.spawn(move || {
+                start.wait();
+                let output = command.output().unwrap();
+                assert!(output.status.success(), "{output:?}");
+            });
+        }
+    });
+    let data: toml::Table = fs::read_to_string(store).unwrap().parse().unwrap();
+    let entries = data["bookmarks"].as_table().unwrap();
+    assert_eq!(entries.len(), ADDS);
+    for i in 0..ADDS {
+        assert!(entries.contains_key(&format!("proj{i}")));
+    }
+}
+
+#[test]
 fn bookmarks_add_then_list_shows_entry() {
     let temp = common::temp_dir("bookmarks-add-list");
     let target = temp.path().join("proj");
@@ -362,6 +406,11 @@ fn bookmarks_prune_with_nothing_stale_is_silent_and_succeeds() {
     let target = common::canonical(&target);
     let store = temp.path().join("bookmarks.toml");
     let _ = add_bookmark(&store, temp.path(), "proj", &target);
+    let original = format!(
+        "# preserve formatting\n{}",
+        fs::read_to_string(&store).unwrap()
+    );
+    fs::write(&store, &original).unwrap();
 
     let prune = common::dx()
         .args(["bookmarks", "prune"])
@@ -373,6 +422,7 @@ fn bookmarks_prune_with_nothing_stale_is_silent_and_succeeds() {
     assert!(prune.status.success());
     assert!(String::from_utf8_lossy(&prune.stdout).trim().is_empty());
     assert!(String::from_utf8_lossy(&prune.stderr).trim().is_empty());
+    assert_eq!(fs::read_to_string(store).unwrap(), original);
 }
 
 #[test]
