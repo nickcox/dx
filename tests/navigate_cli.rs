@@ -125,7 +125,10 @@ fn navigate_fails_for_out_of_range_and_no_match() {
         .output()
         .expect("run out of range");
     assert!(!out_of_range.status.success());
-    assert!(String::from_utf8_lossy(&out_of_range.stderr).contains("out of range"));
+    assert!(
+        String::from_utf8_lossy(&out_of_range.stderr)
+            .contains("selector index 2 out of range (1..=1)")
+    );
 
     let no_match = common::dx()
         .args(["navigate", "back", "zzz", "--session", "s1"])

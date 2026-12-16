@@ -35,7 +35,7 @@ fn full_push_undo_redo_push_cycle_updates_session_file() {
             "--session",
             "s1",
         ])
-        .env("XDG_RUNTIME_DIR", runtime.display().to_string())
+        .env("XDG_RUNTIME_DIR", &runtime)
         .env_remove("DX_SESSION")
         .current_dir(temp.path())
         .output()
@@ -54,7 +54,7 @@ fn full_push_undo_redo_push_cycle_updates_session_file() {
             "--session",
             "s1",
         ])
-        .env("XDG_RUNTIME_DIR", runtime.display().to_string())
+        .env("XDG_RUNTIME_DIR", &runtime)
         .env_remove("DX_SESSION")
         .current_dir(temp.path())
         .output()
@@ -67,7 +67,7 @@ fn full_push_undo_redo_push_cycle_updates_session_file() {
 
     let undo = common::dx()
         .args(["stack", "back", "--session", "s1"])
-        .env("XDG_RUNTIME_DIR", runtime.display().to_string())
+        .env("XDG_RUNTIME_DIR", &runtime)
         .env_remove("DX_SESSION")
         .current_dir(temp.path())
         .output()
@@ -80,7 +80,7 @@ fn full_push_undo_redo_push_cycle_updates_session_file() {
 
     let redo = common::dx()
         .args(["stack", "forward", "--session", "s1"])
-        .env("XDG_RUNTIME_DIR", runtime.display().to_string())
+        .env("XDG_RUNTIME_DIR", &runtime)
         .env_remove("DX_SESSION")
         .current_dir(temp.path())
         .output()
@@ -99,7 +99,7 @@ fn full_push_undo_redo_push_cycle_updates_session_file() {
             "--session",
             "s1",
         ])
-        .env("XDG_RUNTIME_DIR", runtime.display().to_string())
+        .env("XDG_RUNTIME_DIR", &runtime)
         .env_remove("DX_SESSION")
         .current_dir(temp.path())
         .output()
@@ -314,7 +314,7 @@ fn missing_session_id_returns_error() {
 
     let output = common::dx()
         .args(["stack", "push", target.to_str().expect("utf8 path")])
-        .env("XDG_RUNTIME_DIR", runtime.display().to_string())
+        .env("XDG_RUNTIME_DIR", &runtime)
         .env_remove("DX_SESSION")
         .current_dir(temp.path())
         .output()
@@ -341,7 +341,7 @@ fn dx_session_env_is_used_and_cli_flag_overrides() {
 
     let by_env = common::dx()
         .args(["stack", "push", env_dir.to_str().expect("utf8 path")])
-        .env("XDG_RUNTIME_DIR", runtime.display().to_string())
+        .env("XDG_RUNTIME_DIR", &runtime)
         .env("DX_SESSION", "env-session")
         .current_dir(temp.path())
         .output()
@@ -356,7 +356,7 @@ fn dx_session_env_is_used_and_cli_flag_overrides() {
             "--session",
             "cli-session",
         ])
-        .env("XDG_RUNTIME_DIR", runtime.display().to_string())
+        .env("XDG_RUNTIME_DIR", &runtime)
         .env("DX_SESSION", "env-session")
         .current_dir(temp.path())
         .output()
@@ -380,6 +380,11 @@ fn fallback_command(root: &Path) -> std::process::Command {
     };
     #[cfg(windows)]
     let mut cmd = common::dx();
+    set_fallback_paths(&mut cmd, root);
+    cmd
+}
+
+fn set_fallback_paths(cmd: &mut std::process::Command, root: &Path) {
     cmd.current_dir(root)
         .env_remove("XDG_RUNTIME_DIR")
         .env("HOME", root)
@@ -389,7 +394,57 @@ fn fallback_command(root: &Path) -> std::process::Command {
         .env("TEMP", root)
         .env("TMP", root)
         .env("DX_SESSION", "fallback");
-    cmd
+}
+
+#[test]
+fn session_directory_prefers_runtime_and_checks_platform_fallbacks() {
+    let temp = common::temp_dir("session-directory");
+    let root = temp.path();
+    let check = |runtime: bool, profile: Option<&Path>, expected: &Path| {
+        let mut cmd = common::command(std::env::current_exe().unwrap());
+        set_fallback_paths(&mut cmd, root);
+        if runtime {
+            cmd.env("XDG_RUNTIME_DIR", root.join("runtime"));
+        }
+        if let Some(profile) = profile {
+            cmd.env("LOCALAPPDATA", profile);
+        } else {
+            cmd.env_remove("LOCALAPPDATA");
+        }
+        let output = cmd
+            .env("DX_EXPECTED_DIRECTORY", expected)
+            .args([
+                "--ignored",
+                "--exact",
+                "check_session_directory",
+                "--nocapture",
+            ])
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{output:?}");
+        assert!(String::from_utf8_lossy(&output.stdout).contains("session-directory-checked"));
+    };
+    let local = root.join("local");
+    check(true, Some(&local), &root.join("runtime/dx-sessions"));
+    #[cfg(unix)]
+    check(false, Some(&local), &fallback_dir(root));
+    #[cfg(windows)]
+    {
+        check(false, Some(&local), &local.join("dx-sessions-local"));
+        check(false, Some(Path::new("relative")), Path::new(""));
+        check(false, None, Path::new(""));
+    }
+}
+
+#[test]
+#[ignore = "run by session_directory_prefers_runtime_and_checks_platform_fallbacks"]
+fn check_session_directory() {
+    let expected = std::env::var_os("DX_EXPECTED_DIRECTORY").unwrap();
+    assert_eq!(
+        dx::stacks::storage::session_directory(),
+        Path::new(&expected)
+    );
+    println!("session-directory-checked");
 }
 
 #[cfg(unix)]
@@ -738,7 +793,7 @@ fn undo_with_target_jumps_multiple_entries() {
                 "--session",
                 "target1",
             ])
-            .env("XDG_RUNTIME_DIR", runtime.display().to_string())
+            .env("XDG_RUNTIME_DIR", &runtime)
             .env_remove("DX_SESSION")
             .output()
             .unwrap();
@@ -755,7 +810,7 @@ fn undo_with_target_jumps_multiple_entries() {
             "--target",
             a.to_str().unwrap(),
         ])
-        .env("XDG_RUNTIME_DIR", runtime.display().to_string())
+        .env("XDG_RUNTIME_DIR", &runtime)
         .env_remove("DX_SESSION")
         .output()
         .unwrap();
@@ -798,7 +853,7 @@ fn redo_with_target_jumps_multiple_entries() {
                 "--session",
                 "target2",
             ])
-            .env("XDG_RUNTIME_DIR", runtime.display().to_string())
+            .env("XDG_RUNTIME_DIR", &runtime)
             .env_remove("DX_SESSION")
             .output()
             .unwrap();
@@ -815,7 +870,7 @@ fn redo_with_target_jumps_multiple_entries() {
             "--target",
             a.to_str().unwrap(),
         ])
-        .env("XDG_RUNTIME_DIR", runtime.display().to_string())
+        .env("XDG_RUNTIME_DIR", &runtime)
         .env_remove("DX_SESSION")
         .output()
         .unwrap();
@@ -835,7 +890,7 @@ fn redo_with_target_jumps_multiple_entries() {
             "--target",
             c.to_str().unwrap(),
         ])
-        .env("XDG_RUNTIME_DIR", runtime.display().to_string())
+        .env("XDG_RUNTIME_DIR", &runtime)
         .env_remove("DX_SESSION")
         .output()
         .unwrap();
@@ -876,7 +931,7 @@ fn undo_with_unreachable_target_fails() {
                 "--session",
                 "target3",
             ])
-            .env("XDG_RUNTIME_DIR", runtime.display().to_string())
+            .env("XDG_RUNTIME_DIR", &runtime)
             .env_remove("DX_SESSION")
             .output()
             .unwrap();
@@ -894,7 +949,7 @@ fn undo_with_unreachable_target_fails() {
             "--target",
             missing.to_str().expect("utf8 path"),
         ])
-        .env("XDG_RUNTIME_DIR", runtime.display().to_string())
+        .env("XDG_RUNTIME_DIR", &runtime)
         .env_remove("DX_SESSION")
         .output()
         .unwrap();
@@ -928,7 +983,7 @@ fn stack_list_plain_supports_directions_and_ordering() {
             "--session",
             "list1",
         ])
-        .env("XDG_RUNTIME_DIR", runtime.display().to_string())
+        .env("XDG_RUNTIME_DIR", &runtime)
         .env_remove("DX_SESSION")
         .current_dir(temp.path())
         .output()
@@ -954,7 +1009,7 @@ fn stack_list_plain_supports_directions_and_ordering() {
             "--session",
             "list1",
         ])
-        .env("XDG_RUNTIME_DIR", runtime.display().to_string())
+        .env("XDG_RUNTIME_DIR", &runtime)
         .env_remove("DX_SESSION")
         .current_dir(temp.path())
         .output()
@@ -974,7 +1029,7 @@ fn stack_list_plain_supports_directions_and_ordering() {
             "--session",
             "list1",
         ])
-        .env("XDG_RUNTIME_DIR", runtime.display().to_string())
+        .env("XDG_RUNTIME_DIR", &runtime)
         .env_remove("DX_SESSION")
         .current_dir(temp.path())
         .output()
@@ -1014,7 +1069,7 @@ fn stack_list_json_and_read_only_contract() {
             "--session",
             "list2",
         ])
-        .env("XDG_RUNTIME_DIR", runtime.display().to_string())
+        .env("XDG_RUNTIME_DIR", &runtime)
         .env_remove("DX_SESSION")
         .current_dir(temp.path())
         .output()
@@ -1075,7 +1130,7 @@ fn stack_clear_scope_idempotent_and_preserves_cwd() {
             "--session",
             "clear1",
         ])
-        .env("XDG_RUNTIME_DIR", runtime.display().to_string())
+        .env("XDG_RUNTIME_DIR", &runtime)
         .env_remove("DX_SESSION")
         .output()
         .expect("clear undo");
@@ -1096,7 +1151,7 @@ fn stack_clear_scope_idempotent_and_preserves_cwd() {
             "--session",
             "clear1",
         ])
-        .env("XDG_RUNTIME_DIR", runtime.display().to_string())
+        .env("XDG_RUNTIME_DIR", &runtime)
         .env_remove("DX_SESSION")
         .output()
         .expect("clear undo again");
@@ -1104,7 +1159,7 @@ fn stack_clear_scope_idempotent_and_preserves_cwd() {
 
     let clear_both = common::dx()
         .args(["stack", "--clear", "--session", "clear1"])
-        .env("XDG_RUNTIME_DIR", runtime.display().to_string())
+        .env("XDG_RUNTIME_DIR", &runtime)
         .env_remove("DX_SESSION")
         .output()
         .expect("clear both");

@@ -133,20 +133,3 @@ fn resolve_bookmark_path(path: Option<&str>) -> Result<PathBuf, CliError> {
         None => current_dir(),
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use crate::test_support::{ScopedProcess, temp_dir};
-
-    use super::*;
-
-    #[test]
-    fn empty_list_returns_zero() {
-        let mut process = ScopedProcess::new();
-        let temp = temp_dir("cli-bookmarks-empty-list");
-        let file = temp.path().join("bookmarks.toml");
-        process.set("DX_BOOKMARKS_FILE", file.as_os_str());
-
-        run_list(false).expect("listing a missing store succeeds with no bookmarks");
-    }
-}

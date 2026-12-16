@@ -326,7 +326,7 @@ fn is_valid_session_id(value: &str) -> bool {
 mod tests {
     use std::thread;
 
-    use crate::test_support::{self, ScopedProcess, TempDir};
+    use crate::test_support::{self, TempDir};
 
     use super::*;
 
@@ -346,46 +346,6 @@ mod tests {
 
     fn make_temp_dir(label: &str) -> TempDir {
         test_support::temp_dir(&format!("stacks-{label}"))
-    }
-
-    #[test]
-    fn session_directory_prefers_xdg_runtime_when_set() {
-        let mut process = ScopedProcess::new();
-        let runtime = make_temp_dir("xdg");
-        process.set("XDG_RUNTIME_DIR", runtime.path());
-
-        let dir = session_directory();
-        assert_eq!(dir, runtime.path().join("dx-sessions"));
-    }
-
-    #[cfg(windows)]
-    #[test]
-    fn session_directory_requires_absolute_local_profile_without_xdg() {
-        let mut process = ScopedProcess::new();
-        let profile = make_temp_dir("local-profile");
-        process.remove("XDG_RUNTIME_DIR");
-        process.set("LOCALAPPDATA", profile.path());
-        assert_eq!(
-            session_directory(),
-            profile.path().join("dx-sessions-local")
-        );
-        process.set("LOCALAPPDATA", "relative");
-        assert!(session_directory().as_os_str().is_empty());
-        process.remove("LOCALAPPDATA");
-        assert!(session_directory().as_os_str().is_empty());
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn session_directory_falls_back_to_temp_dir() {
-        let mut process = ScopedProcess::new();
-        process.remove("XDG_RUNTIME_DIR");
-
-        let dir = session_directory();
-        assert_eq!(
-            dir,
-            std::env::temp_dir().join(format!("dx-sessions-{}", nix::unistd::geteuid()))
-        );
     }
 
     #[test]

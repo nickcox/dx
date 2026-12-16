@@ -280,10 +280,9 @@ fn name_starts_with(name: &str, prefix: &str, case_sensitive: bool) -> bool {
 mod tests {
     use std::fs;
 
-    use crate::resolve::BookmarkSource;
     use crate::test_support::{self, TempDir};
 
-    use super::{BookmarkError, BookmarkStore, StoredBookmarks, validate_name};
+    use super::{BookmarkError, BookmarkStore, validate_name};
 
     fn make_temp_dir(label: &str) -> TempDir {
         test_support::temp_dir(&format!("bookmarks-{label}"))
@@ -571,48 +570,6 @@ mod tests {
         let beta = store.set("beta", &beta).expect("set beta");
 
         assert_eq!(store.prefix_matches("", true), vec![alpha, beta]);
-    }
-
-    #[test]
-    fn stored_bookmarks_treat_a_corrupt_store_as_empty() {
-        let temp = make_temp_dir("corrupt-store");
-        let mut process = test_support::ScopedProcess::new();
-        let store_file = temp.path().join("bookmarks.toml");
-        fs::write(&store_file, "{ this is not toml").expect("write corrupt store");
-        process.set("DX_BOOKMARKS_FILE", &store_file);
-
-        // Silently empty rather than an error: a diagnostic on every `cd`
-        // completion would be noise, and `dx bookmarks` reports the parse
-        // failure with the offending path.
-        let bookmarks = StoredBookmarks::new();
-        assert!(bookmarks.get("work").is_none());
-        assert!(bookmarks.prefix_matches("wo", true).is_empty());
-    }
-
-    #[test]
-    fn stored_bookmarks_read_the_store_only_once() {
-        let temp = make_temp_dir("read-once");
-        let mut process = test_support::ScopedProcess::new();
-        let target = temp.path().join("work");
-        fs::create_dir_all(&target).expect("create target");
-        let canonical = fs::canonicalize(&target).expect("canonical target");
-
-        let store_file = temp.path().join("bookmarks.toml");
-        fs::write(
-            &store_file,
-            format!(
-                "[bookmarks]\nwork = \"{}\"\n",
-                canonical.display().to_string().replace('\\', "\\\\")
-            ),
-        )
-        .expect("write store");
-        process.set("DX_BOOKMARKS_FILE", &store_file);
-
-        let bookmarks = StoredBookmarks::new();
-        assert_eq!(bookmarks.get("work"), Some(canonical.clone()));
-
-        fs::remove_file(&store_file).expect("remove store");
-        assert_eq!(bookmarks.get("work"), Some(canonical));
     }
 
     #[test]

@@ -162,62 +162,6 @@ mod tests {
         }
     }
 
-    #[cfg(unix)]
-    #[test]
-    fn session_menu_limits_count_only_distinct_destinations_on_each_query() {
-        use crate::complete::StackDirection;
-        use crate::stacks::{SessionStack, storage};
-
-        let temp = test_support::temp_dir("menu-limits");
-        let mut process = test_support::ScopedProcess::new();
-        process.set("XDG_RUNTIME_DIR", temp.path());
-        let cwd = temp.path().join("match-current");
-        let alias = temp.path().join("match-alias");
-        fs::create_dir(&cwd).unwrap();
-        std::os::unix::fs::symlink(&cwd, &alias).unwrap();
-        let first = temp.path().join("match-projects");
-        let second = temp.path().join("other");
-        let visits = vec![
-            second.clone(),
-            first.clone(),
-            first.clone(),
-            alias,
-            cwd.clone(),
-        ];
-        let stack = SessionStack {
-            cwd: Some(cwd.clone()),
-            undo: visits.clone(),
-            redo: visits,
-        };
-        storage::write_session(&storage::ensure_session_dir().unwrap(), "limits", &stack).unwrap();
-        let resolver = Resolver::without_bookmarks(AppConfig::default());
-        for mode in [
-            CompletionMode::Recents,
-            CompletionMode::Stack(StackDirection::Back),
-            CompletionMode::Stack(StackDirection::Forward),
-        ] {
-            let query = |text, limit| {
-                source_candidates_with_meta(
-                    &resolver,
-                    MenuMode::Completion(mode),
-                    text,
-                    Some("limits"),
-                    Some(&cwd),
-                    Some(limit),
-                )
-            };
-            let one = query(None, 1);
-            assert_eq!(one.paths, std::slice::from_ref(&first));
-            assert!(one.has_more);
-            let two = query(None, 2);
-            assert_eq!(two.paths, [first.clone(), second.clone()]);
-            assert!(!two.has_more);
-            let refined = query(Some("match-"), 1);
-            assert_eq!(refined.paths, std::slice::from_ref(&first));
-            assert!(!refined.has_more);
-        }
-    }
-
     #[test]
     fn mixed_case_path_order_menu_paths_matches_completion_order() {
         let temp = test_support::temp_dir("menu-source-order-mixed-case-path-order");
@@ -249,18 +193,21 @@ mod tests {
 
     #[cfg(unix)]
     #[test]
-    fn mapped_path_root_slash_lists_root_without_cwd_children() {
+    fn mapped_path_absolute_directory_lists_only_its_children() {
         let temp = test_support::temp_dir("menu-source-order-mapped-root-slash");
         let cwd = temp.path().join("work");
         fs::create_dir_all(&cwd).expect("create cwd");
         let cwd_only = cwd.join("cwd-only-marker");
-        fs::write(&cwd_only, "marker").expect("create cwd marker");
+        fs::create_dir(&cwd_only).unwrap();
+        let root = temp.path().join("root");
+        fs::create_dir_all(root.join("child")).unwrap();
+        let query = format!("{}/", root.to_str().unwrap());
 
         let resolver = Resolver::without_bookmarks(AppConfig::default());
         let candidates = source_candidates_with_meta(
             &resolver,
             MenuMode::Path,
-            Some("/"),
+            Some(&query),
             None,
             Some(cwd.as_path()),
             None,
@@ -270,7 +217,7 @@ mod tests {
             candidates
                 .paths
                 .iter()
-                .all(|path| path.parent() == Some(PathBuf::from("/").as_path()))
+                .all(|path| path.parent() == Some(root.as_path()))
         );
         assert!(!candidates.paths.contains(&cwd_only));
         assert!(!candidates.paths.is_empty());
@@ -283,13 +230,17 @@ mod tests {
         let cwd = temp.path().join("work");
         fs::create_dir_all(&cwd).expect("create cwd");
         let cwd_only = cwd.join("Users-local-marker");
-        fs::write(&cwd_only, "marker").expect("create cwd marker");
+        fs::create_dir(&cwd_only).unwrap();
+        let root = temp.path().join("root");
+        fs::create_dir_all(root.join("Users")).unwrap();
+        fs::create_dir(root.join("Other")).unwrap();
+        let query = root.join("U");
 
         let resolver = Resolver::without_bookmarks(AppConfig::default());
         let candidates = source_candidates_with_meta(
             &resolver,
             MenuMode::Path,
-            Some("/U"),
+            Some(query.to_str().unwrap()),
             None,
             Some(cwd.as_path()),
             None,
@@ -299,8 +250,9 @@ mod tests {
             candidates
                 .paths
                 .iter()
-                .all(|path| path.parent() == Some(PathBuf::from("/").as_path()))
+                .all(|path| path.parent() == Some(root.as_path()))
         );
+        assert_eq!(candidates.paths, [root.join("Users")]);
         assert!(candidates.paths.iter().all(|path| {
             path.file_name()
                 .map(|name| name.to_string_lossy().to_ascii_lowercase().starts_with('u'))

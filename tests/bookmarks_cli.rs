@@ -61,6 +61,19 @@ fn non_utf8_override_never_prunes_or_locks_the_fallback_store() {
 }
 
 #[test]
+fn listing_a_missing_store_succeeds_without_output() {
+    let temp = common::temp_dir("missing-list");
+    let output = common::dx()
+        .current_dir(temp.path())
+        .env("DX_BOOKMARKS_FILE", temp.path().join("bookmarks.toml"))
+        .args(["bookmarks", "list"])
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{output:?}");
+    assert!(output.stdout.is_empty());
+}
+
+#[test]
 fn listing_reads_the_store_while_a_writer_holds_the_lock() {
     let temp = common::temp_dir("bookmarks-locked-list");
     let store = temp.path().join("bookmarks.toml");
@@ -197,7 +210,7 @@ fn bookmarks_add_then_list_shows_entry() {
             "proj",
             target.to_str().expect("utf8 path"),
         ])
-        .env("DX_BOOKMARKS_FILE", store.display().to_string())
+        .env("DX_BOOKMARKS_FILE", &store)
         .current_dir(temp.path())
         .output()
         .expect("run bookmarks add");
@@ -205,7 +218,7 @@ fn bookmarks_add_then_list_shows_entry() {
 
     let list = common::dx()
         .arg("bookmarks")
-        .env("DX_BOOKMARKS_FILE", store.display().to_string())
+        .env("DX_BOOKMARKS_FILE", &store)
         .current_dir(temp.path())
         .output()
         .expect("run list");
@@ -233,7 +246,7 @@ fn bookmarks_add_then_remove_then_list_is_empty() {
             "proj",
             target.to_str().expect("utf8 path"),
         ])
-        .env("DX_BOOKMARKS_FILE", store.display().to_string())
+        .env("DX_BOOKMARKS_FILE", &store)
         .current_dir(temp.path())
         .output()
         .expect("run bookmarks add");
@@ -241,7 +254,7 @@ fn bookmarks_add_then_remove_then_list_is_empty() {
 
     let remove = common::dx()
         .args(["bookmarks", "remove", "proj"])
-        .env("DX_BOOKMARKS_FILE", store.display().to_string())
+        .env("DX_BOOKMARKS_FILE", &store)
         .current_dir(temp.path())
         .output()
         .expect("run bookmarks remove");
@@ -249,7 +262,7 @@ fn bookmarks_add_then_remove_then_list_is_empty() {
 
     let list = common::dx()
         .arg("bookmarks")
-        .env("DX_BOOKMARKS_FILE", store.display().to_string())
+        .env("DX_BOOKMARKS_FILE", &store)
         .current_dir(temp.path())
         .output()
         .expect("run list");
@@ -273,7 +286,7 @@ fn bookmarks_add_then_resolve_returns_bookmarked_path() {
             "proj",
             target.to_str().expect("utf8 path"),
         ])
-        .env("DX_BOOKMARKS_FILE", store.display().to_string())
+        .env("DX_BOOKMARKS_FILE", &store)
         .current_dir(temp.path())
         .output()
         .expect("run bookmarks add");
@@ -281,7 +294,7 @@ fn bookmarks_add_then_resolve_returns_bookmarked_path() {
 
     let resolve = common::dx()
         .args(["resolve", "proj"])
-        .env("DX_BOOKMARKS_FILE", store.display().to_string())
+        .env("DX_BOOKMARKS_FILE", &store)
         .current_dir(temp.path())
         .output()
         .expect("run resolve");
@@ -298,7 +311,7 @@ fn bookmarks_remove_nonexistent_and_invalid_name_fail() {
 
     let remove = common::dx()
         .args(["bookmarks", "remove", "missing"])
-        .env("DX_BOOKMARKS_FILE", store.display().to_string())
+        .env("DX_BOOKMARKS_FILE", &store)
         .current_dir(temp.path())
         .output()
         .expect("run bookmarks remove missing");
@@ -307,7 +320,7 @@ fn bookmarks_remove_nonexistent_and_invalid_name_fail() {
 
     let invalid = common::dx()
         .args(["bookmarks", "add", "bad/name"])
-        .env("DX_BOOKMARKS_FILE", store.display().to_string())
+        .env("DX_BOOKMARKS_FILE", &store)
         .current_dir(temp.path())
         .output()
         .expect("run bookmarks add invalid");
@@ -330,7 +343,7 @@ fn bookmarks_json_and_env_override_work() {
             "proj",
             target.to_str().expect("utf8 path"),
         ])
-        .env("DX_BOOKMARKS_FILE", store.display().to_string())
+        .env("DX_BOOKMARKS_FILE", &store)
         .current_dir(temp.path())
         .output()
         .expect("run bookmarks add");
@@ -339,7 +352,7 @@ fn bookmarks_json_and_env_override_work() {
 
     let list = common::dx()
         .args(["bookmarks", "--json"])
-        .env("DX_BOOKMARKS_FILE", store.display().to_string())
+        .env("DX_BOOKMARKS_FILE", &store)
         .current_dir(temp.path())
         .output()
         .expect("run list json");
@@ -362,7 +375,7 @@ fn add_bookmark(store: &Path, cwd: &Path, name: &str, target: &Path) -> String {
             name,
             target.to_str().expect("utf8 path"),
         ])
-        .env("DX_BOOKMARKS_FILE", store.display().to_string())
+        .env("DX_BOOKMARKS_FILE", store)
         .current_dir(cwd)
         .output()
         .expect("run bookmarks add");
@@ -412,7 +425,7 @@ fn bookmarks_remove_echoes_removed_path() {
 
     let remove = common::dx()
         .args(["bookmarks", "remove", "proj"])
-        .env("DX_BOOKMARKS_FILE", store.display().to_string())
+        .env("DX_BOOKMARKS_FILE", &store)
         .current_dir(temp.path())
         .output()
         .expect("run bookmarks remove");
@@ -434,7 +447,7 @@ fn bookmarks_list_marks_stale_entries() {
 
     let list = common::dx()
         .arg("bookmarks")
-        .env("DX_BOOKMARKS_FILE", store.display().to_string())
+        .env("DX_BOOKMARKS_FILE", &store)
         .current_dir(temp.path())
         .output()
         .expect("run list");
@@ -469,7 +482,7 @@ fn bookmarks_prune_reports_and_removes_stale_entries() {
 
     let prune = common::dx()
         .args(["bookmarks", "prune"])
-        .env("DX_BOOKMARKS_FILE", store.display().to_string())
+        .env("DX_BOOKMARKS_FILE", &store)
         .current_dir(temp.path())
         .output()
         .expect("run prune");
@@ -486,7 +499,7 @@ fn bookmarks_prune_reports_and_removes_stale_entries() {
 
     let list = common::dx()
         .arg("bookmarks")
-        .env("DX_BOOKMARKS_FILE", store.display().to_string())
+        .env("DX_BOOKMARKS_FILE", &store)
         .current_dir(temp.path())
         .output()
         .expect("run list");
@@ -548,7 +561,7 @@ fn bookmarks_prune_with_nothing_stale_is_silent_and_succeeds() {
 
     let prune = common::dx()
         .args(["bookmarks", "prune"])
-        .env("DX_BOOKMARKS_FILE", store.display().to_string())
+        .env("DX_BOOKMARKS_FILE", &store)
         .current_dir(temp.path())
         .output()
         .expect("run prune");
@@ -575,7 +588,7 @@ fn bookmarks_add_json_emits_single_object() {
             target.to_str().expect("utf8 path"),
             "--json",
         ])
-        .env("DX_BOOKMARKS_FILE", store.display().to_string())
+        .env("DX_BOOKMARKS_FILE", &store)
         .current_dir(temp.path())
         .output()
         .expect("run bookmarks add json");
@@ -605,7 +618,7 @@ fn bookmarks_remove_json_reports_whether_the_target_was_live() {
 
     let remove = common::dx()
         .args(["bookmarks", "--json", "remove", "proj"])
-        .env("DX_BOOKMARKS_FILE", store.display().to_string())
+        .env("DX_BOOKMARKS_FILE", &store)
         .current_dir(temp.path())
         .output()
         .expect("run bookmarks remove json");
