@@ -83,6 +83,9 @@ fn fish_tab_menu() {
         ),
         ("reversed", valid.replace(":9,", ":4,")),
         ("outside", valid.replace(":9,", ":15,")),
+        ("pastcursor", valid.replace(":9,", ":14,")),
+        ("bytecursor", valid.replace(":9,", ":10,")),
+        ("beforecursor", valid.replace(":9,", ":8,")),
         (
             "duplicate",
             valid.replace("\"value\":", "\"value\":\"x\",\"value\":"),

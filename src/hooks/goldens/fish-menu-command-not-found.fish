@@ -411,10 +411,10 @@ function __dx_menu_complete
     commandline -f complete
     return
   end
-  set -l cur (commandline -C)
-  set -l cur_prefix (string sub -l $cur -- "$buf")
+  set -l char_cursor (commandline -C)
+  set -l cur_prefix (string sub -l $char_cursor -- "$buf")
   # dx takes a byte cursor but returns Fish replacement offsets in characters.
-  set cur (printf '%s' "$cur_prefix" | command wc -c | string trim)
+  set -l cur (printf '%s' "$cur_prefix" | command wc -c | string trim)
   set -l first (string split ' ' -- "$buf")[1]
   set -l dx_menu_mode
 
@@ -457,7 +457,7 @@ function __dx_menu_complete
   end
   set -l rs $fields[2]
   set -l re $fields[3]
-  if test $re -lt $rs; or test $re -gt (string length -- "$buf")
+  if test $re -lt $rs; or test $re -ne $char_cursor
     commandline -f complete
     return
   end
