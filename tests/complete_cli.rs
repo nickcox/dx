@@ -148,6 +148,7 @@ fn complete_paths_returns_abbreviation_matches() {
     assert!(output.status.success());
     let stdout = String::from_utf8_lossy(&output.stdout);
     let paths = stdout.lines().map(Path::new).collect::<Vec<_>>();
+    assert_eq!(paths.len(), 2);
     assert!(
         paths
             .iter()
@@ -252,6 +253,95 @@ fn complete_recents_and_stack_use_session_state() {
         .map(ToString::to_string)
         .collect::<Vec<_>>();
     assert_eq!(forward_lines, vec![x.display().to_string()]);
+}
+
+fn session_paths(runtime: &Path, args: &[&str]) -> Vec<PathBuf> {
+    let output = common::dx()
+        .arg("complete")
+        .args(args)
+        .args(["--session", "s1"])
+        .env("XDG_RUNTIME_DIR", runtime)
+        .current_dir(runtime)
+        .output()
+        .expect("run session completion");
+    assert!(output.status.success(), "{output:?}");
+    String::from_utf8(output.stdout)
+        .unwrap()
+        .lines()
+        .map(PathBuf::from)
+        .collect()
+}
+
+#[test]
+fn missing_session_does_not_create_storage_and_empty_history_returns_nothing() {
+    let temp = common::temp_dir("complete-empty-session");
+    let runtime = temp.path();
+    assert!(session_paths(runtime, &["recents"]).is_empty());
+    assert!(!runtime.join("dx-sessions").exists());
+
+    common::write_session(runtime, "s1", &SessionStack::default());
+    assert!(session_paths(runtime, &["recents"]).is_empty());
+    for direction in ["back", "forward"] {
+        assert!(session_paths(runtime, &["stack", "--direction", direction]).is_empty());
+    }
+}
+
+#[test]
+fn recents_keeps_only_the_latest_visit_to_each_destination() {
+    let temp = common::temp_dir("complete-session-dedup");
+    let a = temp.path().join("alpha");
+    let b = temp.path().join("beta");
+    let state = SessionStack {
+        cwd: Some(temp.path().join("now")),
+        undo: vec![a.clone(), b.clone(), a.clone(), b.clone(), a.clone()],
+        redo: Vec::new(),
+    };
+    common::write_session(temp.path(), "s1", &state);
+    assert_eq!(session_paths(temp.path(), &["recents"]), vec![a, b]);
+}
+
+#[test]
+fn session_completion_orders_and_filters_each_history() {
+    let temp = common::temp_dir("complete-session-filter");
+    let runtime = temp.path();
+    let root = Path::new(if cfg!(windows) { "C:/" } else { "/" });
+    let history = |names: &[&str]| names.iter().map(|name| root.join(name)).collect::<Vec<_>>();
+    let mut state = SessionStack {
+        cwd: Some(root.join("now")),
+        undo: history(&["a", "b", "c"]),
+        redo: history(&["x", "y"]),
+    };
+    common::write_session(runtime, "s1", &state);
+    assert_eq!(
+        session_paths(runtime, &["recents"]),
+        history(&["c", "b", "a"])
+    );
+    assert_eq!(
+        session_paths(runtime, &["stack", "--direction", "forward"]),
+        history(&["y", "x"])
+    );
+
+    state.undo = history(&["scratch", "projects/dx"]);
+    state.redo = history(&["redo/a", "redo/b"]);
+    common::write_session(runtime, "s1", &state);
+    assert_eq!(
+        session_paths(runtime, &["recents"]),
+        history(&["projects/dx", "scratch"])
+    );
+    assert_eq!(
+        session_paths(runtime, &["recents", "proj"]),
+        history(&["projects/dx"])
+    );
+    let forward = |query| session_paths(runtime, &["stack", "--direction", "forward", query]);
+    assert_eq!(forward("redo/b"), history(&["redo/b"]));
+
+    state.redo = state.undo.clone();
+    common::write_session(runtime, "s1", &state);
+    assert_eq!(forward("proj"), history(&["projects/dx"]));
+
+    state.redo = history(&[" project ", "project"]);
+    common::write_session(runtime, "s1", &state);
+    assert_eq!(forward(" project "), history(&[" project "]));
 }
 
 #[test]
@@ -398,7 +488,7 @@ fn complete_paths_returns_doubled_period_matches() {
 }
 
 #[test]
-fn complete_paths_offers_bookmark_by_prefix() {
+fn complete_paths_offers_bookmark_by_prefix_and_exact_name() {
     let temp = common::temp_dir("complete-paths-bookmark-prefix");
     let cwd = temp.path().join("cwd");
     let target = temp.path().join("acme");
@@ -416,19 +506,21 @@ fn complete_paths_offers_bookmark_by_prefix() {
     )
     .expect("write bookmarks file");
 
-    let output = common::dx()
-        .args(["complete", "paths", "wo"])
-        .env("DX_BOOKMARKS_FILE", store.display().to_string())
-        .current_dir(&cwd)
-        .output()
-        .expect("run complete paths with bookmark prefix");
+    for query in ["wo", "work"] {
+        let output = common::dx()
+            .args(["complete", "paths", query])
+            .env("DX_BOOKMARKS_FILE", store.display().to_string())
+            .current_dir(&cwd)
+            .output()
+            .expect("run complete paths with bookmark prefix");
 
-    assert!(output.status.success());
-    let stdout = String::from_utf8_lossy(&output.stdout);
-    let found = stdout
-        .lines()
-        .any(|line| common::canonical(Path::new(line.trim())) == target);
-    assert!(found, "expected bookmark target in: {stdout}");
+        assert!(output.status.success());
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        let found = stdout
+            .lines()
+            .any(|line| common::canonical(Path::new(line.trim())) == target);
+        assert!(found, "expected bookmark target in: {stdout}");
+    }
 }
 
 #[test]

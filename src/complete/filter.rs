@@ -10,7 +10,7 @@ use crate::resolve::path_query::{PathQuery, QueryKind};
 ///
 /// `./src` normalises to `src`: there is no cwd here to make it absolute, so both
 /// must match the same candidates.
-fn normalize_query(query: &str) -> Vec<u8> {
+fn normalize_query(query: &str, home_dir: impl FnOnce() -> Option<PathBuf>) -> Vec<u8> {
     let path_query = PathQuery::new(query);
     let query = if path_query.has_trailing_separator() && Path::new(query).file_name().is_some() {
         let separator = query.chars().next_back().expect("trailing separator");
@@ -20,7 +20,7 @@ fn normalize_query(query: &str) -> Vec<u8> {
     };
     let mut path = match path_query.kind {
         QueryKind::Home => {
-            let home = dirs::home_dir();
+            let home = home_dir();
             match (home, query.strip_prefix('~')) {
                 (Some(home), Some("")) => home,
                 (Some(home), Some(rest)) => {
@@ -45,7 +45,15 @@ fn normalize_query(query: &str) -> Vec<u8> {
 }
 
 pub fn filter_candidates(candidates: &[PathBuf], query: &str) -> Vec<PathBuf> {
-    let query = normalize_query(query);
+    filter_with_home(candidates, query, dirs::home_dir)
+}
+
+fn filter_with_home(
+    candidates: &[PathBuf],
+    query: &str,
+    home_dir: impl FnOnce() -> Option<PathBuf>,
+) -> Vec<PathBuf> {
+    let query = normalize_query(query, home_dir);
     if query.is_empty() {
         return candidates.to_vec();
     }
@@ -104,47 +112,44 @@ pub fn filter_candidates(candidates: &[PathBuf], query: &str) -> Vec<PathBuf> {
 mod tests {
     use std::path::PathBuf;
 
-    use super::{filter_candidates, normalize_query};
+    use super::{filter_candidates, filter_with_home, normalize_query};
+
+    fn home() -> PathBuf {
+        PathBuf::from(if cfg!(windows) {
+            "C:/Home/User"
+        } else {
+            "/Home/User"
+        })
+    }
 
     // --- normalize_query ---
 
     #[test]
     fn normalize_strips_native_trailing_separator_without_erasing_root() {
-        assert_eq!(normalize_query("/foo/bar/"), b"/foo/bar");
-        assert_eq!(normalize_query("/"), b"/");
+        assert_eq!(normalize_query("/foo/bar/", || None), b"/foo/bar");
+        assert_eq!(normalize_query("/", || None), b"/");
     }
 
     #[test]
     fn normalize_expands_tilde() {
-        if let Some(home) = dirs::home_dir() {
-            let expected = crate::common::ascii_lowercase(
-                home.join("projects").as_os_str().as_encoded_bytes(),
-            );
-            assert_eq!(normalize_query("~/projects"), expected);
+        let expected =
+            crate::common::ascii_lowercase(home().join("projects").as_os_str().as_encoded_bytes());
+        for query in ["~/projects", "~/projects/"] {
+            assert_eq!(normalize_query(query, || Some(home())), expected);
+            assert_eq!(normalize_query(query, || None), b"~/projects");
         }
     }
 
     #[test]
     fn normalize_bare_tilde() {
-        if let Some(home) = dirs::home_dir() {
-            let expected = crate::common::ascii_lowercase(home.as_os_str().as_encoded_bytes());
-            assert_eq!(normalize_query("~"), expected);
-        }
+        let expected = crate::common::ascii_lowercase(home().as_os_str().as_encoded_bytes());
+        assert_eq!(normalize_query("~", || Some(home())), expected);
+        assert_eq!(normalize_query("~", || None), b"~");
     }
 
     #[test]
     fn normalize_strips_dot_slash_prefix() {
-        assert_eq!(normalize_query("./src"), b"src");
-    }
-
-    #[test]
-    fn normalize_trailing_slash_and_tilde() {
-        if let Some(home) = dirs::home_dir() {
-            let expected = crate::common::ascii_lowercase(
-                home.join("projects").as_os_str().as_encoded_bytes(),
-            );
-            assert_eq!(normalize_query("~/projects/"), expected);
-        }
+        assert_eq!(normalize_query("./src", || None), b"src");
     }
 
     // --- filter_candidates ---
@@ -216,11 +221,11 @@ mod tests {
 
     #[test]
     fn tilde_matches_absolute_candidate() {
-        if let Some(home) = dirs::home_dir() {
-            let candidate = home.join("projects");
-            let filtered = filter_candidates(std::slice::from_ref(&candidate), "~/projects");
-            assert_eq!(filtered, vec![candidate]);
-        }
+        let candidate = home().join("projects");
+        let filtered = filter_with_home(std::slice::from_ref(&candidate), "~/projects", || {
+            Some(home())
+        });
+        assert_eq!(filtered, vec![candidate]);
     }
 
     #[test]
@@ -261,6 +266,6 @@ mod tests {
     #[cfg(windows)]
     #[test]
     fn windows_backslash_trailing_separator_preserves_root_selector() {
-        assert_eq!(normalize_query(r"C:\"), b"c:\\");
+        assert_eq!(normalize_query(r"C:\", || None), b"c:\\");
     }
 }

@@ -315,8 +315,6 @@ mod tests {
         label_for_path, select_candidate, to_candidates,
     };
     use crate::frecency::FrecencyProvider;
-    use crate::stacks::{SessionStack, storage};
-    use crate::test_support;
 
     #[derive(Debug)]
     struct MockProvider {
@@ -511,94 +509,5 @@ mod tests {
     #[test]
     fn session_helper_returns_empty_for_missing_session() {
         assert!(complete_session_paths(None, None, |stack| stack.undo).is_empty());
-    }
-
-    #[test]
-    fn session_helper_does_not_create_session_directory_when_reading() {
-        let temp = test_support::temp_dir("complete-read-only-session");
-        let mut process = test_support::ScopedProcess::new();
-        process.set("XDG_RUNTIME_DIR", temp.path());
-
-        assert!(complete_session_paths(Some("missing"), None, |stack| stack.undo).is_empty());
-        assert!(!temp.path().join("dx-sessions").exists());
-    }
-
-    #[test]
-    fn session_helper_collapses_repeat_visits_keeping_the_most_recent() {
-        let temp = test_support::temp_dir("complete-session-dedup");
-        let mut process = test_support::ScopedProcess::new();
-        process.set("XDG_RUNTIME_DIR", temp.path());
-
-        let dir = storage::ensure_session_dir().expect("session dir");
-        let alpha = temp.path().join("alpha");
-        let beta = temp.path().join("beta");
-        // a cd loop: alpha, beta, alpha, beta, alpha
-        storage::write_session(
-            &dir,
-            "loop",
-            &SessionStack {
-                cwd: Some(temp.path().join("now")),
-                undo: vec![
-                    alpha.clone(),
-                    beta.clone(),
-                    alpha.clone(),
-                    beta.clone(),
-                    alpha.clone(),
-                ],
-                redo: Vec::new(),
-            },
-        )
-        .expect("write session");
-
-        let output = complete_session_paths(Some("loop"), None, |stack| stack.undo);
-
-        // Most recent first, one entry per destination — so `back 2` means two
-        // places back rather than two stack entries back.
-        assert_eq!(output, vec![alpha, beta]);
-    }
-
-    #[test]
-    fn session_helper_reverses_selected_paths_and_applies_filter() {
-        let temp = test_support::temp_dir("complete-shared-session-helper-filter");
-        let mut process = test_support::ScopedProcess::new();
-        process.set("XDG_RUNTIME_DIR", temp.path());
-
-        let dir = storage::ensure_session_dir().expect("session dir");
-        let stack = SessionStack {
-            cwd: Some(temp.path().join("now")),
-            undo: vec![temp.path().join("scratch"), temp.path().join("projects/dx")],
-            redo: vec![temp.path().join("redo/a"), temp.path().join("redo/b")],
-        };
-        storage::write_session(&dir, "s1", &stack).expect("write session");
-
-        let undo_output = complete_session_paths(Some("s1"), None, |stack| stack.undo);
-        assert_eq!(
-            undo_output,
-            vec![temp.path().join("projects/dx"), temp.path().join("scratch")]
-        );
-
-        let redo_filtered = complete_session_paths(Some("s1"), Some("redo/b"), |stack| stack.redo);
-        assert_eq!(redo_filtered, vec![temp.path().join("redo/b")]);
-    }
-
-    #[test]
-    fn session_filter_preserves_whitespace() {
-        let temp = test_support::temp_dir("complete-session-whitespace-filter");
-        let mut process = test_support::ScopedProcess::new();
-        process.set("XDG_RUNTIME_DIR", temp.path());
-        let dir = storage::ensure_session_dir().expect("session dir");
-        storage::write_session(
-            &dir,
-            "session",
-            &SessionStack {
-                redo: vec![temp.path().join(" project "), temp.path().join("project")],
-                ..SessionStack::default()
-            },
-        )
-        .expect("write session");
-
-        let output = complete_session_paths(Some("session"), Some(" project "), |stack| stack.redo);
-
-        assert_eq!(output, vec![temp.path().join(" project ")]);
     }
 }
