@@ -27,10 +27,16 @@ must agree across shells:
 ## Internal single-path interface
 
 The CLI also accepts `--hook-path` immediately after `dx`. This is not a public
-scripting option. Bash, Zsh and Fish use it only for `cd` resolution.
-PowerShell uses it for `cd`, unknown-command resolution, `up`, recent and
-frequent directory jumps, and history recording and traversal. Interactive
-completion still requests lists through ordinary CLI calls.
+scripting option. All four shells use it for `cd`, `up`, recent and frequent
+directory jumps, and history recording and traversal. Fish and PowerShell also
+use it for unknown-command resolution. Interactive completion still requests
+lists through ordinary CLI calls.
+
+Bash, Zsh and Fish save the origin locally until the native change succeeds.
+If the new `PWD` differs from the checked destination (for example, after a
+`CDPATH` match), they check it before pushing the origin. If the origin push
+fails, they skip the destination push. These are separate writes, not an
+atomic pair. Recording failures do not change the native command status.
 
 ```text
 dx --hook-path resolve -- QUERY

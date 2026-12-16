@@ -9,13 +9,15 @@ function __dx_is_path_like --argument __dx_cmd
   return 1
 end
 
-function __dx_push_pwd --argument dir
-  if type -q dx
-    if not set -q argv[1]
-      set dir "$PWD"
-    end
-    dx stack push "$dir" >/dev/null 2>/dev/null
+function __dx_record_visit --argument origin checked
+  type -q dx; or return 0
+  # Native lookup may have entered a different path. Check it before either push.
+  if test "$PWD" != "$checked"
+    dx --hook-path resolve -- "$PWD" >/dev/null 2>/dev/null; or return 0
   end
+  dx --hook-path stack push -- "$origin" >/dev/null 2>/dev/null; or return 0
+  dx --hook-path stack push -- "$PWD" >/dev/null 2>/dev/null
+  return 0
 end
 
 function __dx_stack_run
@@ -26,7 +28,7 @@ function __dx_stack_run
   set -l __dx_origin "$PWD"
   builtin cd "$HOME" >/dev/null 2>/dev/null; or builtin cd /tmp >/dev/null 2>/dev/null
   or return 1
-  dx $argv
+  dx --hook-path $argv
   set -l __dx_status $status
   builtin cd "$__dx_origin" >/dev/null 2>/dev/null
   return $__dx_status
@@ -36,35 +38,22 @@ function __dx_cd_native
   builtin cd $argv
 end
 
-function __dx_nav_wrapper --argument mode selector
-  if not type -q dx
-    return 1
-  end
-
-  __dx_push_pwd
-
-  set -l target
-  set -l dx_status
-  if test -n "$selector"
-    set target (dx navigate $mode "$selector")
-  else
-    set target (dx navigate $mode)
-  end
-  set -l dx_status $status
-
-  if test $dx_status -ne 0
-    return $dx_status
-  end
+function __dx_visit --argument target
+  set -l origin "$PWD"
   test -n "$target"; or return 1
+  __dx_cd_native "$target"; or return $status
+  __dx_record_visit "$origin" "$target"
+end
 
-  __dx_cd_native "$target"
-  set dx_status $status
-  if test $dx_status -ne 0
-    return $dx_status
+function __dx_nav_wrapper --argument mode selector
+  type -q dx; or return 1
+  set -l target
+  if test -n "$selector"
+    set target (dx --hook-path navigate $mode -- "$selector"); or return $status
+  else
+    set target (dx --hook-path navigate $mode); or return $status
   end
-
-  __dx_push_pwd
-  return 0
+  __dx_visit "$target"
 end
 
 function __dx_stack_wrapper --argument op selector
@@ -75,14 +64,14 @@ function __dx_stack_wrapper --argument op selector
   set -l dest
   set -l origin "$PWD"
   if test -n "$selector"
-    set -l target (__dx_stack_run navigate $op "$selector")
-    or return 1
+    set -l target (__dx_stack_run navigate $op -- "$selector")
+    or return $status
     test -n "$target"; or return 1
     set dest (__dx_stack_run stack $op --preview --target "$target")
-    or return 1
+    or return $status
   else
     set dest (__dx_stack_run stack $op --preview)
-    or return 1
+    or return $status
   end
 
   test -n "$dest"; or return 1
@@ -106,31 +95,12 @@ function __dx_jump_mode --argument mode query
   end
 
   set -l target
-  set -l dx_status
   if test -n "$query"
-    set -l values (dx complete $mode "$query" 2>/dev/null)
-    set dx_status $status
-    set target $values[1]
+    set target (dx --hook-path complete $mode -- "$query" 2>/dev/null); or return $status
   else
-    set -l values (dx complete $mode 2>/dev/null)
-    set dx_status $status
-    set target $values[1]
+    set target (dx --hook-path complete $mode 2>/dev/null); or return $status
   end
-
-  if test $dx_status -ne 0
-    return $dx_status
-  end
-  test -n "$target"; or return 1
-
-  __dx_push_pwd
-  __dx_cd_native "$target"
-  set dx_status $status
-  if test $dx_status -ne 0
-    return $dx_status
-  end
-
-  __dx_push_pwd
-  return 0
+  __dx_visit "$target"
 end
 
 # Fish's cd function checks operand counts and implements cd -. Save it only once.
@@ -180,8 +150,7 @@ function cd
     __dx_fish_cd $argv; or return $status
   end
   if test "$PWD" != "$__dx_origin"
-    __dx_push_pwd "$__dx_origin"
-    __dx_push_pwd
+    __dx_record_visit "$__dx_origin" "$__dx_resolved"
   end
   return 0
 end
@@ -486,7 +455,7 @@ function fish_command_not_found --argument __dx_cmd
   end
 
   set -lx DX_RESOLVE_GUARD 1
-  set -l __dx_resolved (dx resolve "$__dx_cmd" 2>/dev/null)
+  set -l __dx_resolved (dx --hook-path resolve -- "$__dx_cmd" 2>/dev/null)
   set -l __dx_resolve_status $status
   set -e DX_RESOLVE_GUARD
 
@@ -495,12 +464,5 @@ function fish_command_not_found --argument __dx_cmd
     return 127
   end
 
-  __dx_cd_native "$__dx_resolved"
-  set -l __dx_cd_status $status
-  if test $__dx_cd_status -ne 0
-    return $__dx_cd_status
-  end
-
-  __dx_push_pwd
-  return 0
+  __dx_visit "$__dx_resolved"
 end

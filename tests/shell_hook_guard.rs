@@ -157,7 +157,7 @@ fn fish_generated_hook_command_not_found_resolves_delimiter_shortened_command_on
     fs::create_dir_all(&target).expect("create target");
 
     let script = format!(
-        "source \"{hook}\"; set -g __dx_resolve_calls 0; function dx; if test \"$argv[1]\" = resolve; set -g __dx_resolve_calls (math $__dx_resolve_calls + 1); printf '%s\\n' \"{target}\"; return 0; end; return 0; end; fish_command_not_found cd-e >/dev/null 2>&1; set status_value $status; printf '%s:%s:%s' $status_value $PWD $__dx_resolve_calls",
+        "source \"{hook}\"; set -g __dx_resolve_calls 0; function dx; if test \"$argv\" = '--hook-path resolve -- cd-e'; set -g __dx_resolve_calls (math $__dx_resolve_calls + 1); printf '%s\\n' \"{target}\"; return 0; end; return 0; end; fish_command_not_found cd-e >/dev/null 2>&1; set status_value $status; printf '%s:%s:%s' $status_value $PWD $__dx_resolve_calls",
         hook = hook.display(),
         target = target.display(),
     );

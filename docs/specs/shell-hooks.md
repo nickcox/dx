@@ -106,11 +106,13 @@ The CLI generates shell-specific completion from its command definitions, includ
 
 ## Navigation wrappers
 
-`up` records the origin and, on success, the destination. `back` and `forward` traverse existing [history](session-stacks.md) without pushing a new origin. `cdr`, `cdf` and `z` jump to the first completion for an optional query. `dx init` normally installs `cdf` and `z` only when it finds zoxide. `DX_FRECENCY` overrides detection.
+`up` records the origin and destination after a successful change. `back` and `forward` traverse existing [history](session-stacks.md) without pushing a new origin. `cdr`, `cdf` and `z` jump to the first completion for an optional query. `dx init` normally installs `cdf` and `z` only when it finds zoxide. `DX_FRECENCY` overrides detection.
 
 ## Recording jumps
 
-Resolve a jump destination before pushing the origin. Push the destination only after a successful native directory change. This lets the first jump in a fresh session be undone. No match or a failed change never records a successful destination.
+Save the origin locally. Only after the shell enters the destination, push the origin and then the destination. This lets the first jump in a fresh session be undone. A failed lookup or directory change leaves redo history intact.
+
+All four shells request [one checked path](../../tech-docs/navigation-contracts.md#internal-single-path-interface) for navigation, not a line from a completion list. Preserve Unicode and trailing spaces. If the selected path contains CR, LF or NUL, or is not valid UTF-8, stop without trying another match or updating history. Interactive completion still uses lists.
 
 ## Selectors and traversal
 
@@ -118,7 +120,7 @@ Resolve a jump destination before pushing the origin. Push the destination only 
 
 ## Bare cd
 
-Native `cd` or `Set-Location` handles home navigation. After a successful change to a different directory, Bash, Zsh and Fish record the origin and then the destination. Stack push errors do not override the native result.
+Native `cd` or `Set-Location` handles home navigation. After a successful change to a different directory, Bash, Zsh and Fish record the origin and then the destination. If native lookup enters a path that dx did not check, validate it before recording either path. An unsafe origin or destination skips recording without changing the native result. Stack push errors do not override the native result.
 
 ## Previous location
 

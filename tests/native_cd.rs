@@ -41,8 +41,8 @@ fn compare(shell: &str, options: &[&str]) {
     fs::write(
         &shim,
         r#"#!/bin/sh
-if [ "$1 $2" = 'stack push' ]; then
-    printf '%s\n' "$3" >> "$ROOT/visits"
+if [ "$1 $2 $3 $4" = '--hook-path stack push --' ]; then
+    printf '%s\n' "$5" >> "$ROOT/visits"
     exit 0
 fi
 exec "$REAL_DX" "$@"

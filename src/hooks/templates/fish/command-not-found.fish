@@ -16,7 +16,7 @@ function fish_command_not_found --argument __dx_cmd
   end
 
   set -lx DX_RESOLVE_GUARD 1
-  set -l __dx_resolved (dx resolve "$__dx_cmd" 2>/dev/null)
+  set -l __dx_resolved (dx --hook-path resolve -- "$__dx_cmd" 2>/dev/null)
   set -l __dx_resolve_status $status
   set -e DX_RESOLVE_GUARD
 
@@ -25,12 +25,5 @@ function fish_command_not_found --argument __dx_cmd
     return 127
   end
 
-  __dx_cd_native "$__dx_resolved"
-  set -l __dx_cd_status $status
-  if test $__dx_cd_status -ne 0
-    return $__dx_cd_status
-  end
-
-  __dx_push_pwd
-  return 0
+  __dx_visit "$__dx_resolved"
 end

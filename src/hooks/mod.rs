@@ -195,71 +195,20 @@ mod tests {
     }
 
     #[test]
-    fn bash_up_seeds_origin_before_navigate() {
-        let output = generate(Shell::Bash, &options(false, false));
-        // __dx_nav_wrapper should call __dx_push_pwd before dx navigate
-        let nav_wrapper_start = output
-            .find("__dx_nav_wrapper()")
-            .expect("expected bash nav wrapper marker to exist");
-        let nav_section = &output[nav_wrapper_start..];
-        let push_pos = nav_section
-            .find("__dx_push_pwd")
-            .expect("expected __dx_push_pwd call in bash nav wrapper section");
-        let navigate_pos = nav_section
-            .find("dx navigate")
-            .expect("expected dx navigate call in bash nav wrapper section");
-        assert!(
-            push_pos < navigate_pos,
-            "push_pwd should come before dx navigate in nav_wrapper"
-        );
-    }
-
-    #[test]
-    fn posix_jump_wrappers_seed_origin_before_cd_and_record_destination() {
-        let bash = generate(Shell::Bash, &options(false, false));
-        let bash_jump = section_between(&bash, "__dx_jump_mode()", "\ncd() {");
-        assert_eq!(bash_jump.matches("__dx_push_pwd").count(), 2);
-        assert_contains_in_order(
-            bash_jump,
-            &[
-                "[[ $__dx_status -eq 0 ]] || return \"$__dx_status\"",
-                "[[ -n \"$__dx_target\" ]] || return 1",
-                "__dx_push_pwd",
-                "__dx_cd_native \"$__dx_target\" || return $?",
-                "__dx_push_pwd",
-            ],
-        );
-
-        let zsh = generate(Shell::Zsh, &options(false, false));
-        let zsh_jump = section_between(&zsh, "__dx_jump_mode()", "\ncd() {");
-        assert_eq!(zsh_jump.matches("__dx_push_pwd").count(), 2);
-        assert_contains_in_order(
-            zsh_jump,
-            &[
-                "[[ $__dx_status -eq 0 ]] || return $__dx_status",
-                "[[ -n \"$__dx_target\" ]] || return 1",
-                "__dx_push_pwd",
-                "builtin cd \"$__dx_target\" || return $?",
-                "__dx_push_pwd",
-            ],
-        );
-
-        let fish = generate(Shell::Fish, &options(false, false));
-        let fish_jump = section_between(&fish, "function __dx_jump_mode", "\nfunction cd");
-        assert_eq!(fish_jump.matches("__dx_push_pwd").count(), 2);
-        assert_contains_in_order(
-            fish_jump,
-            &[
-                "if test $dx_status -ne 0",
-                "return $dx_status",
-                "test -n \"$target\"; or return 1",
-                "__dx_push_pwd",
-                "__dx_cd_native \"$target\"",
-                "set dx_status $status",
-                "if test $dx_status -ne 0",
-                "__dx_push_pwd",
-            ],
-        );
+    fn posix_navigation_uses_checked_visits() {
+        for shell in [Shell::Bash, Shell::Zsh, Shell::Fish] {
+            let output = generate(shell, &options(false, false));
+            assert_contains_in_order(
+                &output,
+                &[
+                    "dx --hook-path stack push --",
+                    "dx --hook-path navigate",
+                    "__dx_visit ",
+                    "dx --hook-path complete",
+                    "__dx_visit ",
+                ],
+            );
+        }
     }
 
     #[test]
@@ -300,13 +249,13 @@ mod tests {
     fn stack_traversal_wrappers_do_not_seed_new_origin() {
         let bash = generate(Shell::Bash, &options(false, false));
         let bash_stack = section_between(&bash, "__dx_stack_wrapper()", "\n__dx_jump_mode()");
-        assert!(!bash_stack.contains("__dx_push_pwd"));
+        assert!(!bash_stack.contains("__dx_record_visit"));
         assert!(bash_stack.contains("--preview"));
         assert!(bash_stack.contains("--target \"$__dx_dest\" >/dev/null"));
 
         let zsh = generate(Shell::Zsh, &options(false, false));
         let zsh_stack = section_between(&zsh, "__dx_stack_wrapper()", "\n__dx_jump_mode()");
-        assert!(!zsh_stack.contains("__dx_push_pwd"));
+        assert!(!zsh_stack.contains("__dx_record_visit"));
         assert!(zsh_stack.contains("--preview"));
         assert!(zsh_stack.contains("--target \"$__dx_dest\" >/dev/null"));
 
@@ -316,7 +265,7 @@ mod tests {
             "function __dx_stack_wrapper",
             "\nfunction __dx_jump_mode",
         );
-        assert!(!fish_stack.contains("__dx_push_pwd"));
+        assert!(!fish_stack.contains("__dx_record_visit"));
         assert!(fish_stack.contains("--preview"));
         assert!(fish_stack.contains("--target \"$dest\" >/dev/null"));
 

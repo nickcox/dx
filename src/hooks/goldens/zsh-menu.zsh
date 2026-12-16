@@ -2,9 +2,14 @@ if [[ -z "${DX_SESSION:-}" ]]; then
   export DX_SESSION="$$"
 fi
 
-__dx_push_pwd() {
+__dx_record_visit() {
   command -v dx >/dev/null 2>&1 || return 0
-  dx stack push "${1:-$PWD}" >/dev/null 2>&1 || true
+  # Native lookup may have entered a different path. Check it before either push.
+  if [[ "$PWD" != "$2" ]]; then
+    dx --hook-path resolve -- "$PWD" >/dev/null 2>&1 || return 0
+  fi
+  dx --hook-path stack push -- "$1" >/dev/null 2>&1 || return 0
+  dx --hook-path stack push -- "$PWD" >/dev/null 2>&1 || true
 }
 
 __dx_stack_run() {
@@ -12,42 +17,28 @@ __dx_stack_run() {
 
   (
     builtin cd "${HOME:-/tmp}" >/dev/null 2>&1 || builtin cd /tmp >/dev/null 2>&1 || return 1
-    dx "$@"
+    dx --hook-path "$@"
   )
 }
 
-__dx_complete_first() {
-  local __dx_target=""
-  local __dx_line
-  while IFS= read -r __dx_line; do
-    if [[ -n "$__dx_line" ]]; then
-      __dx_target="$__dx_line"
-      break
-    fi
-  done
-  printf '%s' "$__dx_target"
+__dx_visit() {
+  local __dx_origin="$PWD"
+  [[ -n "$1" ]] || return 1
+  builtin cd "$1" || return $?
+  __dx_record_visit "$__dx_origin" "$1"
 }
 
 __dx_nav_wrapper() {
   local __dx_mode="$1"
   local __dx_selector="${2:-}"
   (( $+commands[dx] )) || return 1
-  __dx_push_pwd
-
-  local __dx_target=""
+  local __dx_target
   if [[ -n "$__dx_selector" ]]; then
-    __dx_target="$(dx navigate "$__dx_mode" "$__dx_selector")"
+    __dx_target="$(dx --hook-path navigate "$__dx_mode" -- "$__dx_selector")" || return $?
   else
-    __dx_target="$(dx navigate "$__dx_mode")"
+    __dx_target="$(dx --hook-path navigate "$__dx_mode")" || return $?
   fi
-  local __dx_status=$?
-
-  [[ $__dx_status -eq 0 ]] || return $__dx_status
-  [[ -n "$__dx_target" ]] || return 1
-
-  builtin cd "$__dx_target" || return $?
-  __dx_push_pwd
-  return 0
+  __dx_visit "$__dx_target"
 }
 
 __dx_stack_wrapper() {
@@ -58,18 +49,19 @@ __dx_stack_wrapper() {
   local __dx_origin="$PWD"
   if [[ -n "$__dx_selector" ]]; then
     local __dx_target
-    __dx_target="$(__dx_stack_run navigate "$__dx_op" "$__dx_selector")" || return 1
+    __dx_target="$(__dx_stack_run navigate "$__dx_op" -- "$__dx_selector")" || return $?
     [[ -n "$__dx_target" ]] || return 1
-    __dx_dest="$(__dx_stack_run stack "$__dx_op" --preview --target "$__dx_target")" || return 1
+    __dx_dest="$(__dx_stack_run stack "$__dx_op" --preview --target "$__dx_target")" || return $?
   else
-    __dx_dest="$(__dx_stack_run stack "$__dx_op" --preview)" || return 1
+    __dx_dest="$(__dx_stack_run stack "$__dx_op" --preview)" || return $?
   fi
 
   [[ -n "$__dx_dest" ]] || return 1
   builtin cd "$__dx_dest" || return $?
   __dx_stack_run stack "$__dx_op" --target "$__dx_dest" >/dev/null || {
-    builtin cd "$__dx_origin" >/dev/null 2>&1
-    return 1
+    local __dx_status=$?
+    builtin cd "$__dx_origin" >/dev/null 2>&1 || true
+    return "$__dx_status"
   }
   return 0
 }
@@ -78,23 +70,13 @@ __dx_jump_mode() {
   local __dx_mode="$1"
   local __dx_query="${2:-}"
   (( $+commands[dx] )) || return 1
-  local __dx_target=""
-  local __dx_output=""
+  local __dx_target
   if [[ -n "$__dx_query" ]]; then
-    __dx_output="$(dx complete "$__dx_mode" "$__dx_query" 2>/dev/null)"
+    __dx_target="$(dx --hook-path complete "$__dx_mode" -- "$__dx_query" 2>/dev/null)" || return $?
   else
-    __dx_output="$(dx complete "$__dx_mode" 2>/dev/null)"
+    __dx_target="$(dx --hook-path complete "$__dx_mode" 2>/dev/null)" || return $?
   fi
-  local __dx_status=$?
-  [[ $__dx_status -eq 0 ]] || return $__dx_status
-  __dx_target="$(__dx_complete_first <<< "$__dx_output")"
-
-  [[ -n "$__dx_target" ]] || return 1
-
-  __dx_push_pwd
-  builtin cd "$__dx_target" || return $?
-  __dx_push_pwd
-  return 0
+  __dx_visit "$__dx_target"
 }
 
 cd() {
@@ -128,8 +110,7 @@ cd() {
   fi
   builtin cd "$@" || return $?
   if [[ "$PWD" != "$__dx_origin" ]]; then
-    __dx_push_pwd "$__dx_origin"
-    __dx_push_pwd
+    __dx_record_visit "$__dx_origin" "$__dx_resolved"
   fi
   return 0
 }
