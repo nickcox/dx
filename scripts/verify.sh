@@ -2,23 +2,38 @@
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
+# Do not inherit developer settings, including DX_UPDATE_GOLDENS.
+for name in "${!DX_@}"; do unset "$name"; done
+
 fmt() { cargo fmt --check; }
 clippy() { cargo clippy --all-targets --all-features --locked -- -D warnings; }
 test_core() { DX_REQUIRE_EXTERNAL_TOOLS=1 cargo test --locked; }
 build() { cargo build --locked; }
 
 smoke() (
-    local shell=$1 dx="${CARGO_TARGET_DIR:-target}/debug/dx"
+    local shell=$1 bin dx sandbox
     echo "Checking $shell hook"
+    # Generated hooks call dx by name, including after changing directory.
+    bin=$(cd "${CARGO_TARGET_DIR:-target}/debug" && pwd -P)
+    dx="$bin/dx"
+    export PATH="$bin:$PATH"
+    unset -f dx
+    unset BASH_ENV ENV
+
+    mkdir -p target
+    sandbox=$(mktemp -d "$PWD/target/smoke.XXXXXX")
+    trap 'rm -rf -- "$sandbox"' EXIT
+    export HOME="$sandbox" XDG_RUNTIME_DIR="$sandbox" DX_SESSION="smoke-$shell"
+    export XDG_CONFIG_HOME="$sandbox/config" XDG_DATA_HOME="$sandbox/data"
+    export XDG_CACHE_HOME="$sandbox/cache" _ZO_DATA_DIR="$sandbox/zoxide"
+    export DX_CONFIG="$sandbox/config.toml"
+    : > "$DX_CONFIG"
     # Exercise z and cdf even when zoxide is not installed.
     export DX_FRECENCY=1
     # Check generation separately so a failed init cannot pass as an empty hook.
     local hook
     if [[ $shell == bash ]]; then
-        mkdir -p target
-        local warnings
-        warnings=$(mktemp target/bash-warnings.XXXXXX)
-        trap 'rm -f "$warnings"' EXIT
+        local warnings="$sandbox/warnings"
         hook=$("$dx" init bash --menu --command-not-found 2>"$warnings") || {
             cat "$warnings" >&2
             exit 1

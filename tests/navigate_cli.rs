@@ -1,5 +1,4 @@
 use std::fs;
-use std::process::Command;
 
 use dx::stacks::SessionStack;
 
@@ -11,7 +10,7 @@ fn navigate_up_without_selector_returns_first_ancestor() {
     let cwd = temp.path().join("a/b/c");
     fs::create_dir_all(&cwd).expect("create cwd");
 
-    let output = Command::new(common::dx_bin())
+    let output = common::dx()
         .args(["navigate", "up"])
         .current_dir(&cwd)
         .output()
@@ -30,7 +29,7 @@ fn navigate_up_numeric_selector_returns_nth_ancestor() {
     let cwd = temp.path().join("a/b/c");
     fs::create_dir_all(&cwd).expect("create cwd");
 
-    let output = Command::new(common::dx_bin())
+    let output = common::dx()
         .args(["navigate", "up", "2"])
         .current_dir(&cwd)
         .output()
@@ -51,7 +50,7 @@ fn navigate_up_path_selector_uses_best_match() {
     let cwd = temp.path().join("code/projects/dx");
     fs::create_dir_all(&cwd).expect("create cwd");
 
-    let output = Command::new(common::dx_bin())
+    let output = common::dx()
         .args(["navigate", "up", "code"])
         .current_dir(&cwd)
         .output()
@@ -85,7 +84,7 @@ fn navigate_back_and_forward_use_stack_entries() {
     };
     common::write_session(&runtime, "s1", &state);
 
-    let back = Command::new(common::dx_bin())
+    let back = common::dx()
         .args(["navigate", "back", "--session", "s1"])
         .env("XDG_RUNTIME_DIR", &runtime)
         .current_dir(temp.path())
@@ -94,7 +93,7 @@ fn navigate_back_and_forward_use_stack_entries() {
     assert!(back.status.success());
     common::assert_same_path(String::from_utf8_lossy(&back.stdout).trim(), &b);
 
-    let forward = Command::new(common::dx_bin())
+    let forward = common::dx()
         .args(["navigate", "forward", "--session", "s1"])
         .env("XDG_RUNTIME_DIR", &runtime)
         .current_dir(temp.path())
@@ -121,7 +120,7 @@ fn navigate_fails_for_out_of_range_and_no_match() {
     };
     common::write_session(&runtime, "s1", &state);
 
-    let out_of_range = Command::new(common::dx_bin())
+    let out_of_range = common::dx()
         .args(["navigate", "back", "2", "--session", "s1"])
         .env("XDG_RUNTIME_DIR", &runtime)
         .current_dir(temp.path())
@@ -130,7 +129,7 @@ fn navigate_fails_for_out_of_range_and_no_match() {
     assert!(!out_of_range.status.success());
     assert!(String::from_utf8_lossy(&out_of_range.stderr).contains("out of range"));
 
-    let no_match = Command::new(common::dx_bin())
+    let no_match = common::dx()
         .args(["navigate", "back", "zzz", "--session", "s1"])
         .env("XDG_RUNTIME_DIR", &runtime)
         .current_dir(temp.path())

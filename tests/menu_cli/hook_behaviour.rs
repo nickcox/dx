@@ -1,10 +1,6 @@
 //! Runs the generated hooks and checks how they apply or reject an action.
 
 use std::fs;
-#[cfg(not(unix))]
-use std::process::Command;
-#[cfg(unix)]
-use std::process::Command;
 
 use super::common;
 use super::support::*;
@@ -40,9 +36,8 @@ fn zsh_stack_navigation_works_when_current_directory_blocks_process_spawn() {
         blocked = quote(&blocked),
     );
 
-    let output = Command::new("zsh")
+    let output = common::command("zsh")
         .args(["-f", "-c", &script])
-        .env("PATH", path_with_dx_binary())
         .env("CARGO_BIN_EXE_dx", env!("CARGO_BIN_EXE_dx"))
         .env("DX_SESSION", "zsh-stack-restricted-cwd")
         .env("XDG_RUNTIME_DIR", &runtime)

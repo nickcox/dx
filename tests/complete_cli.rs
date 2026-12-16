@@ -1,6 +1,5 @@
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 use dx::stacks::SessionStack;
 
@@ -12,7 +11,7 @@ fn complete_ancestors_lists_nearest_first() {
     let cwd = temp.path().join("a/b/c");
     fs::create_dir_all(&cwd).expect("create nested");
 
-    let output = Command::new(common::dx_bin())
+    let output = common::dx()
         .args(["complete", "ancestors"])
         .current_dir(&cwd)
         .output()
@@ -36,7 +35,7 @@ fn complete_ancestors_filter_returns_matching_entry() {
     let cwd = temp.path().join("code/projects/dx");
     fs::create_dir_all(&cwd).expect("create nested");
 
-    let output = Command::new(common::dx_bin())
+    let output = common::dx()
         .args(["complete", "ancestors", "code"])
         .current_dir(&cwd)
         .output()
@@ -55,7 +54,7 @@ fn complete_ancestors_filter_returns_matching_entry() {
 #[test]
 fn complete_ancestors_at_root_returns_empty() {
     let root = PathBuf::from(std::path::MAIN_SEPARATOR.to_string());
-    let output = Command::new(common::dx_bin())
+    let output = common::dx()
         .args(["complete", "ancestors"])
         .current_dir(root)
         .output()
@@ -71,12 +70,12 @@ fn complete_filesystem_filters_files_and_directories() {
     fs::create_dir(temp.path().join("alpha-dir")).expect("create directory");
     fs::write(temp.path().join("alpha-file.txt"), "fixture").expect("create file");
 
-    let directories = Command::new(common::dx_bin())
+    let directories = common::dx()
         .args(["complete", "filesystem", "directory", "alpha", "--json"])
         .current_dir(temp.path())
         .output()
         .expect("complete filesystem directories");
-    let files = Command::new(common::dx_bin())
+    let files = common::dx()
         .args(["complete", "filesystem", "file", "alpha", "--json"])
         .current_dir(temp.path())
         .output()
@@ -113,7 +112,7 @@ fn complete_limit_caps_results_and_list_is_not_an_alias() {
     let cwd = temp.path().join("a/b/c/d");
     fs::create_dir_all(&cwd).expect("create nested");
 
-    let limited = Command::new(common::dx_bin())
+    let limited = common::dx()
         .args(["complete", "ancestors", "--limit", "1"])
         .current_dir(&cwd)
         .output()
@@ -124,7 +123,7 @@ fn complete_limit_caps_results_and_list_is_not_an_alias() {
     assert_eq!(limited_lines.len(), 1);
 
     // `--list` is a boolean elsewhere in the CLI, so it is not accepted here.
-    let rejected = Command::new(common::dx_bin())
+    let rejected = common::dx()
         .args(["complete", "ancestors", "--list", "1"])
         .current_dir(&cwd)
         .output()
@@ -139,7 +138,7 @@ fn complete_paths_returns_abbreviation_matches() {
     fs::create_dir_all(root.join("projects/alpha")).expect("create projects");
     fs::create_dir_all(root.join("presentations/alpha")).expect("create presentations");
 
-    let output = Command::new(common::dx_bin())
+    let output = common::dx()
         .args(["complete", "paths", "pr/al"])
         .env("DX_SEARCH_ROOTS", root.display().to_string())
         .current_dir(temp.path())
@@ -165,7 +164,7 @@ fn complete_paths_no_match_returns_empty() {
     let root = temp.path().join("root");
     fs::create_dir_all(&root).expect("create root");
 
-    let output = Command::new(common::dx_bin())
+    let output = common::dx()
         .args(["complete", "paths", "zzz"])
         .env("DX_SEARCH_ROOTS", root.display().to_string())
         .current_dir(temp.path())
@@ -196,7 +195,7 @@ fn complete_recents_and_stack_use_session_state() {
     };
     common::write_session(&runtime, "s1", &state);
 
-    let recents = Command::new(common::dx_bin())
+    let recents = common::dx()
         .args(["complete", "recents", "--session", "s1"])
         .env("XDG_RUNTIME_DIR", &runtime)
         .current_dir(temp.path())
@@ -212,7 +211,7 @@ fn complete_recents_and_stack_use_session_state() {
         vec![b.display().to_string(), a.display().to_string()]
     );
 
-    let stack_back = Command::new(common::dx_bin())
+    let stack_back = common::dx()
         .args([
             "complete",
             "stack",
@@ -235,7 +234,7 @@ fn complete_recents_and_stack_use_session_state() {
         vec![b.display().to_string(), a.display().to_string()]
     );
 
-    let stack_forward = Command::new(common::dx_bin())
+    let stack_forward = common::dx()
         .args([
             "complete",
             "stack",
@@ -260,7 +259,7 @@ fn complete_recents_and_stack_use_session_state() {
 fn complete_recents_missing_session_returns_empty_and_zero() {
     let temp = common::temp_dir("complete-recents-missing");
 
-    let output = Command::new(common::dx_bin())
+    let output = common::dx()
         .args(["complete", "recents"])
         .env_remove("DX_SESSION")
         .current_dir(temp.path())
@@ -276,7 +275,7 @@ fn complete_frecents_without_zoxide_returns_empty() {
     let temp = common::temp_dir("complete-frecents-empty");
     let empty_path = common::temp_dir("complete-empty-path");
 
-    let output = Command::new(common::dx_bin())
+    let output = common::dx()
         .args(["complete", "frecents", "proj"])
         .env("PATH", empty_path.path())
         .current_dir(temp.path())
@@ -293,7 +292,7 @@ fn complete_json_output_has_path_label_rank() {
     let cwd = temp.path().join("home/user/code");
     fs::create_dir_all(&cwd).expect("create cwd");
 
-    let output = Command::new(common::dx_bin())
+    let output = common::dx()
         .args(["complete", "ancestors", "--json"])
         .current_dir(&cwd)
         .output()
@@ -316,19 +315,19 @@ fn complete_json_output_has_path_label_rank() {
 
 #[test]
 fn complete_error_cases_return_non_zero() {
-    let missing_mode = Command::new(common::dx_bin())
+    let missing_mode = common::dx()
         .args(["complete"])
         .output()
         .expect("run complete missing mode");
     assert!(!missing_mode.status.success());
 
-    let invalid_mode = Command::new(common::dx_bin())
+    let invalid_mode = common::dx()
         .args(["complete", "bogus"])
         .output()
         .expect("run complete invalid mode");
     assert!(!invalid_mode.status.success());
 
-    let stack_missing_direction = Command::new(common::dx_bin())
+    let stack_missing_direction = common::dx()
         .args(["complete", "stack"])
         .output()
         .expect("run complete stack missing direction");
@@ -342,7 +341,7 @@ fn complete_paths_uses_cwd_as_implicit_root_when_unset() {
     let target = cwd.join("workspace/project");
     fs::create_dir_all(&target).expect("create target");
 
-    let output = Command::new(common::dx_bin())
+    let output = common::dx()
         .args(["complete", "paths", "wo/pr"])
         .env_remove("DX_SEARCH_ROOTS")
         .current_dir(&cwd)
@@ -367,7 +366,7 @@ fn complete_paths_returns_delimiter_aware_matches() {
     fs::create_dir_all(root.join("cd-extras")).expect("create cd-extras");
     fs::create_dir_all(root.join("cd-editor")).expect("create cd-editor");
 
-    let output = Command::new(common::dx_bin())
+    let output = common::dx()
         .args(["complete", "paths", "cd-e"])
         .env("DX_SEARCH_ROOTS", root.display().to_string())
         .current_dir(temp.path())
@@ -386,7 +385,7 @@ fn complete_paths_returns_doubled_period_matches() {
     let root = temp.path().join("root");
     fs::create_dir_all(root.join("PowerShell")).expect("create powershell");
 
-    let output = Command::new(common::dx_bin())
+    let output = common::dx()
         .args(["complete", "paths", "p..shell"])
         .env("DX_SEARCH_ROOTS", root.display().to_string())
         .env("DX_CASE_SENSITIVE", "false")
@@ -418,7 +417,7 @@ fn complete_paths_offers_bookmark_by_prefix() {
     )
     .expect("write bookmarks file");
 
-    let output = Command::new(common::dx_bin())
+    let output = common::dx()
         .args(["complete", "paths", "wo"])
         .env("DX_BOOKMARKS_FILE", store.display().to_string())
         .current_dir(&cwd)
@@ -438,7 +437,7 @@ fn complete_json_output_ends_with_single_newline() {
     let temp = common::temp_dir("complete-json-newline");
     fs::create_dir_all(temp.path().join("alpha")).expect("create alpha");
 
-    let output = Command::new(common::dx_bin())
+    let output = common::dx()
         .args(["complete", "paths", "al", "--json"])
         .current_dir(temp.path())
         .output()
@@ -457,7 +456,7 @@ fn complete_json_output_ends_with_single_newline() {
 fn empty_json_result_is_bracket_pair_and_newline() {
     let temp = common::temp_dir("complete-json-empty");
 
-    let output = Command::new(common::dx_bin())
+    let output = common::dx()
         .args(["complete", "paths", "nothing-matches-this", "--json"])
         .current_dir(temp.path())
         .output()

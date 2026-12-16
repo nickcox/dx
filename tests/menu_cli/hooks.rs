@@ -1,10 +1,6 @@
 //! Generated hook content for bash, zsh and fish, plus the menu-disabled forms.
 
-#[cfg(not(unix))]
-use std::process::Command;
-#[cfg(unix)]
-use std::process::Command;
-
+use super::common;
 use super::support::*;
 
 // --- 4.2 Shell hook invocation / action application contracts ---
@@ -167,7 +163,7 @@ fn generated_hooks_with_safe_mappings_pass_available_shell_parsers() {
         assert!(generated.status.success());
 
         let source = String::from_utf8(generated.stdout).expect("PowerShell hook should be UTF-8");
-        let checked = Command::new("pwsh")
+        let checked = common::command("pwsh")
             .args([
                 "-NoProfile",
                 "-NonInteractive",

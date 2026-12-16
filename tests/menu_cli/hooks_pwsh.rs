@@ -2,10 +2,6 @@
 //! redraw helpers and `Set-DxLocation`.
 
 use std::fs;
-#[cfg(not(unix))]
-use std::process::Command;
-#[cfg(unix)]
-use std::process::Command;
 
 use super::common;
 use super::support::*;
@@ -154,10 +150,9 @@ $live = @((TabExpansion2 'cd alpha' 8).CompletionMatches)
     liveLabel = $live[0].ListItemText
 } | ConvertTo-Json -Compress
 "#;
-    let output = Command::new("pwsh")
+    let output = common::command("pwsh")
         .args(["-NoProfile", "-NonInteractive", "-Command", script])
         .current_dir(temp.path())
-        .env("PATH", path_with_dx_binary())
         .env("CARGO_BIN_EXE_dx", env!("CARGO_BIN_EXE_dx"))
         .env("DX_CONFIG", &config)
         .env("DX_MAX_MENU_RESULTS", "7")
@@ -212,10 +207,9 @@ Remove-Item Env:DX_MENU_ITEM_MAX_LEN
     untruncated = $untruncated[0].ListItemText
 } | ConvertTo-Json -Compress -Depth 4
 "#;
-    let output = Command::new("pwsh")
+    let output = common::command("pwsh")
         .args(["-NoProfile", "-NonInteractive", "-Command", script])
         .current_dir(temp.path())
-        .env("PATH", path_with_dx_binary())
         .env("CARGO_BIN_EXE_dx", env!("CARGO_BIN_EXE_dx"))
         .output()
         .expect("pwsh should run");
@@ -395,14 +389,13 @@ fn init_pwsh_menu_loads_under_strict_mode() {
         return;
     }
 
-    let output = Command::new("pwsh")
+    let output = common::command("pwsh")
         .args([
             "-NoProfile",
             "-NonInteractive",
             "-Command",
             "Import-Module PSReadLine; Set-StrictMode -Version Latest; Invoke-Expression ((& $env:CARGO_BIN_EXE_dx init pwsh --menu | Out-String))",
         ])
-        .env("PATH", path_with_dx_binary())
         .env("CARGO_BIN_EXE_dx", env!("CARGO_BIN_EXE_dx"))
         .output()
         .expect("pwsh should run");
@@ -420,14 +413,13 @@ fn init_pwsh_menu_warns_when_evaluated_over_custom_action() {
         return;
     }
 
-    let output = Command::new("pwsh")
+    let output = common::command("pwsh")
         .args([
             "-NoProfile",
             "-NonInteractive",
             "-Command",
             "Set-PSReadLineKeyHandler -Key F12 -ScriptBlock { param($key, $arg) }; $env:DX_PWSH_MENU_KEY = 'F12'; Invoke-Expression ((& $env:CARGO_BIN_EXE_dx init pwsh --menu | Out-String))",
         ])
-        .env("PATH", path_with_dx_binary())
         .env("CARGO_BIN_EXE_dx", env!("CARGO_BIN_EXE_dx"))
         .env("DX_PWSH_MENU_KEY", "F12")
         .output()
@@ -444,14 +436,13 @@ fn init_pwsh_menu_does_not_warn_when_evaluated_over_menu_complete() {
         return;
     }
 
-    let output = Command::new("pwsh")
+    let output = common::command("pwsh")
         .args([
             "-NoProfile",
             "-NonInteractive",
             "-Command",
             "Set-PSReadLineKeyHandler -Key F12 -Function MenuComplete; $env:DX_PWSH_MENU_KEY = 'F12'; Invoke-Expression ((& $env:CARGO_BIN_EXE_dx init pwsh --menu | Out-String))",
         ])
-        .env("PATH", path_with_dx_binary())
         .env("CARGO_BIN_EXE_dx", env!("CARGO_BIN_EXE_dx"))
         .env("DX_PWSH_MENU_KEY", "F12")
         .output()
@@ -471,14 +462,13 @@ fn init_pwsh_menu_reload_does_not_warn_over_own_handler() {
         return;
     }
 
-    let output = Command::new("pwsh")
+    let output = common::command("pwsh")
         .args([
             "-NoProfile",
             "-NonInteractive",
             "-Command",
             "Set-PSReadLineKeyHandler -Key F12 -Function MenuComplete; $env:DX_PWSH_MENU_KEY = 'F12'; $script = (& $env:CARGO_BIN_EXE_dx init pwsh --menu | Out-String); Invoke-Expression $script; Invoke-Expression $script; $h = Get-PSReadLineKeyHandler -Chord F12; \"function=$($Global:__dx_pwsh_menu_previous_function); description=$($h.Description)\"",
         ])
-        .env("PATH", path_with_dx_binary())
         .env("CARGO_BIN_EXE_dx", env!("CARGO_BIN_EXE_dx"))
         .env("DX_PWSH_MENU_KEY", "F12")
         .output()
@@ -501,14 +491,13 @@ fn init_pwsh_menu_key_change_removes_old_dx_binding() {
         return;
     }
 
-    let output = Command::new("pwsh")
+    let output = common::command("pwsh")
         .args([
             "-NoProfile",
             "-NonInteractive",
             "-Command",
             "Set-PSReadLineKeyHandler -Key F11 -Function MenuComplete; $env:DX_PWSH_MENU_KEY = 'F11'; Invoke-Expression ((& $env:CARGO_BIN_EXE_dx init pwsh --menu | Out-String)); $env:DX_PWSH_MENU_KEY = 'F12'; Invoke-Expression ((& $env:CARGO_BIN_EXE_dx init pwsh --menu | Out-String)); $old = Get-PSReadLineKeyHandler -Chord F11 -ErrorAction SilentlyContinue; $new = Get-PSReadLineKeyHandler -Chord F12 -ErrorAction SilentlyContinue; \"old=$($old.Function)/$($old.Description); new=$($new.Function)/$($new.Description); previous=$Global:__dx_pwsh_menu_previous_function\"",
         ])
-        .env("PATH", path_with_dx_binary())
         .env("CARGO_BIN_EXE_dx", env!("CARGO_BIN_EXE_dx"))
         .output()
         .expect("pwsh should run");
@@ -530,14 +519,13 @@ fn init_pwsh_uses_idiomatic_functions_and_restores_dot_dot_alias() {
         return;
     }
 
-    let output = Command::new("pwsh")
+    let output = common::command("pwsh")
         .args([
             "-NoProfile",
             "-NonInteractive",
             "-Command",
             "Set-Alias -Name '..' -Value Get-Location; Invoke-Expression ((& $env:CARGO_BIN_EXE_dx init pwsh | Out-String)); $functions = @('Set-DxLocation', 'Step-Up', 'Undo-Location', 'Redo-Location', 'Set-FrecentLocation', 'Set-RecentLocation'); $functionNames = (Get-Command -Module dx -CommandType Function | Select-Object -ExpandProperty Name); \"functions=$($functionNames -join ',')\"; foreach ($name in @('up', '..', 'back', 'cd-', 'forward', 'cd+', 'cdf', 'z', 'cdr')) { \"$name=$((Get-Alias -Name $name).Definition)\" }; Remove-Module dx; \"dotdotAfterUnload=$((Get-Alias -Name '..').Definition)\"",
         ])
-        .env("PATH", path_with_dx_binary())
         .env("CARGO_BIN_EXE_dx", env!("CARGO_BIN_EXE_dx"))
         // `z` and `cdf` are only installed when zoxide is on PATH, which makes
         // the generated hook depend on the machine. Force them on so this test
@@ -627,7 +615,7 @@ if ($env:DX_FRECENCY -eq '1') {
 "#;
     // Override zoxide detection so both hook variants run on every host.
     for frecency in ["0", "1"] {
-        let output = Command::new("pwsh")
+        let output = common::command("pwsh")
             .args(["-NoProfile", "-NonInteractive", "-Command", script])
             .env("CARGO_BIN_EXE_dx", env!("CARGO_BIN_EXE_dx"))
             .env("DX_FRECENCY", frecency)
@@ -689,9 +677,8 @@ fn pwsh_set_dx_location_preserves_native_binding_and_filesystem_stack_tracking()
     let runtime = temp.path().join("runtime");
     fs::create_dir(&runtime).expect("create runtime directory");
 
-    let output = Command::new("pwsh")
+    let output = common::command("pwsh")
         .args(["-NoProfile", "-NonInteractive", "-Command", &script])
-        .env("PATH", path_with_dx_binary())
         .env("CARGO_BIN_EXE_dx", env!("CARGO_BIN_EXE_dx"))
         .env("DX_SESSION", "pwsh-location-wrapper")
         .env("XDG_RUNTIME_DIR", &runtime)
@@ -789,11 +776,11 @@ fn pwsh_set_dx_location_ignores_stack_push_spawn_errors() {
         destination = quote(&destination),
     );
 
-    let output = Command::new("pwsh")
+    let output = common::command("pwsh")
         .args(["-NoProfile", "-NonInteractive", "-Command", &script])
-        .env("PATH", path_with_dx_binary())
         .env("CARGO_BIN_EXE_dx", env!("CARGO_BIN_EXE_dx"))
         .env("DX_SESSION", "pwsh-location-wrapper-perms")
+        .env("XDG_RUNTIME_DIR", temp.path())
         .output()
         .expect("pwsh should run");
 
@@ -813,6 +800,10 @@ fn pwsh_set_dx_location_ignores_stack_push_spawn_errors() {
         .find_map(|line| line.strip_prefix("cwd="))
         .expect("missing cwd output");
     common::assert_same_path(cwd, &destination);
+    let session = temp
+        .path()
+        .join("dx-sessions/pwsh-location-wrapper-perms.json");
+    assert!(session.is_file(), "expected the first push in the fixture");
 }
 
 #[test]
@@ -870,9 +861,8 @@ $context = [pscustomobject]@{
 "negative=$(__dx_pwsh_resolve_redraw_y ([pscustomobject]@{ redrawRow = -1; scrollRows = 10 }) $context)"
 "#;
 
-    let output = Command::new("pwsh")
+    let output = common::command("pwsh")
         .args(["-NoProfile", "-NonInteractive", "-Command", script])
-        .env("PATH", path_with_dx_binary())
         .env("CARGO_BIN_EXE_dx", env!("CARGO_BIN_EXE_dx"))
         .output()
         .expect("pwsh should run");

@@ -4,10 +4,10 @@ mod common;
 
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output};
+use std::process::Output;
 
 fn generated_hook_script(shell: &str) -> String {
-    let output = Command::new(common::dx_bin())
+    let output = common::dx()
         .args(["init", shell, "--command-not-found"])
         .output()
         .expect("run dx init with command-not-found");
@@ -22,7 +22,7 @@ fn write_generated_hook(temp: &Path, shell: &str) -> PathBuf {
 }
 
 fn run_shell(shell: &str, script: &str, cwd: &Path) -> Output {
-    let mut command = Command::new(shell);
+    let mut command = common::command(shell);
     match shell {
         "bash" => {
             command.args(["--noprofile", "--norc", "-c"]);
@@ -218,7 +218,7 @@ fn fish_generated_hook_command_not_found_respects_literal_directory_auto_cd_beha
     let target = temp.join("literal-dir");
     fs::create_dir_all(&target).expect("create target");
 
-    let output = Command::new("fish")
+    let output = common::command("fish")
         .arg("--no-config")
         .arg("-c")
         .arg("if test -d literal-dir; cd literal-dir; end; pwd")
@@ -261,7 +261,7 @@ fn fish_generated_hook_command_not_found_resolves_delimiter_shortened_command_on
         target = target.display(),
     );
 
-    let output = Command::new("fish")
+    let output = common::command("fish")
         .arg("--no-config")
         .arg("-c")
         .arg(&script)
@@ -310,7 +310,7 @@ fn fish_navigation_wrapper_preserves_native_cd_failure_status() {
         missing = missing.display(),
     );
 
-    let output = Command::new("fish")
+    let output = common::command("fish")
         .args(["--no-config", "-c", &script])
         .current_dir(temp)
         .env("HOME", temp)

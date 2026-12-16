@@ -11,7 +11,7 @@
 use std::io::{Read, Write};
 use std::os::fd::{AsFd, AsRawFd, OwnedFd};
 use std::os::unix::process::CommandExt;
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, Stdio};
 use std::time::{Duration, Instant};
 
 use nix::fcntl::{FcntlArg, OFlag, fcntl};
@@ -92,7 +92,7 @@ impl MenuPty {
     }
 
     fn spawn(buffer: &str, cwd: &std::path::Path, slave: &OwnedFd) -> Child {
-        let mut command = Command::new(common::dx_bin());
+        let mut command = common::dx();
         command
             .args([
                 "menu",

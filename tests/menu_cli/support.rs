@@ -1,33 +1,15 @@
 //! Helpers shared by the `dx menu` integration tests.
 
-use std::ffi::OsString;
 #[cfg(unix)]
 use std::io::Write;
-#[cfg(not(unix))]
-use std::process::Command;
 #[cfg(unix)]
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 
 use super::common;
-
-pub(crate) fn dx() -> Command {
-    Command::new(env!("CARGO_BIN_EXE_dx"))
-}
+pub(crate) use common::dx;
 
 pub(crate) fn pwsh_available() -> bool {
     common::optional_tool_available("pwsh")
-}
-
-pub(crate) fn path_with_dx_binary() -> OsString {
-    let mut paths =
-        std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default()).collect::<Vec<_>>();
-    let dx_binary = std::path::PathBuf::from(env!("CARGO_BIN_EXE_dx"));
-    if let Some(dx_dir) = dx_binary.parent()
-        && !paths.iter().any(|existing| existing == dx_dir)
-    {
-        paths.insert(0, dx_dir.to_path_buf());
-    }
-    std::env::join_paths(paths).expect("join PATH entries")
 }
 
 #[cfg(unix)]
@@ -55,7 +37,7 @@ pub(crate) fn assert_hook_parses_with(shell: &str, command: &str, args: &[&str])
         String::from_utf8_lossy(&generated.stderr)
     );
 
-    let mut child = Command::new(command)
+    let mut child = common::command(command)
         .args(args)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())

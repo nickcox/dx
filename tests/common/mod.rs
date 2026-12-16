@@ -12,8 +12,45 @@ pub fn temp_dir(label: &str) -> TempDir {
         .expect("create temporary directory")
 }
 
+/// Keep the fixture alive across commands in the same test, without changing
+/// the test process's environment. Callers can override individual paths.
+pub fn command(program: impl AsRef<std::ffi::OsStr>) -> Command {
+    thread_local! {
+        static FIXTURE: TempDir = {
+            let dir = temp_dir("child");
+            std::fs::write(dir.path().join("config.toml"), "").unwrap();
+            dir
+        };
+    }
+    let mut child = Command::new(program);
+    let binary = dx_bin();
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    let paths =
+        std::iter::once(binary.parent().unwrap().to_owned()).chain(std::env::split_paths(&path));
+    child.env("PATH", std::env::join_paths(paths).expect("join PATH"));
+    for (key, _) in std::env::vars_os() {
+        if key.to_string_lossy().starts_with("DX_") {
+            child.env_remove(key);
+        }
+    }
+    FIXTURE.with(|dir| {
+        let root = dir.path();
+        child
+            .env("HOME", root)
+            .env("USERPROFILE", root)
+            .env("XDG_RUNTIME_DIR", root)
+            .env("XDG_CONFIG_HOME", root.join("config"))
+            .env("XDG_DATA_HOME", root.join("data"))
+            .env("XDG_CACHE_HOME", root.join("cache"))
+            .env("DX_CONFIG", root.join("config.toml"))
+            .env("_ZO_DATA_DIR", root.join("zoxide"))
+            .env_remove("BASH_ENV");
+    });
+    child
+}
+
 pub fn dx() -> Command {
-    Command::new(env!("CARGO_BIN_EXE_dx"))
+    command(dx_bin())
 }
 
 pub fn assert_same_path(actual: impl AsRef<Path>, expected: impl AsRef<Path>) {
@@ -58,8 +95,8 @@ pub fn optional_tool_available(command: &str) -> bool {
     false
 }
 
-pub fn tool_available(command: &str) -> bool {
-    Command::new(command)
+pub fn tool_available(tool: &str) -> bool {
+    command(tool)
         .arg("--version")
         .output()
         .is_ok_and(|output| output.status.success())
