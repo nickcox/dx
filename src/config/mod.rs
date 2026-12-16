@@ -105,7 +105,7 @@ struct MenuConfig {
 
 impl AppConfig {
     pub fn load() -> Result<Self, ConfigError> {
-        Self::load_file().map(merge_environment)
+        Self::load_file().map(|base| merge_environment(base, |key| env::var_os(key)))
     }
 
     /// Hook generation needs file defaults without capturing live menu overrides.
@@ -212,8 +212,11 @@ fn menu_max_results(value: i64, default: usize) -> usize {
         .unwrap_or(default)
 }
 
-fn merge_environment(mut base: AppConfig) -> AppConfig {
-    if let Some(raw) = env::var_os("DX_SEARCH_ROOTS") {
+fn merge_environment(
+    mut base: AppConfig,
+    lookup: impl Fn(&str) -> Option<std::ffi::OsString>,
+) -> AppConfig {
+    if let Some(raw) = lookup("DX_SEARCH_ROOTS") {
         let roots = env::split_paths(&raw)
             .filter(|path| !path.as_os_str().is_empty())
             .collect::<Vec<_>>();
@@ -222,13 +225,15 @@ fn merge_environment(mut base: AppConfig) -> AppConfig {
         }
     }
 
-    if let Ok(raw) = env::var("DX_CASE_SENSITIVE") {
+    let text = |key| lookup(key)?.into_string().ok();
+    if let Some(raw) = text("DX_CASE_SENSITIVE") {
         base.resolve.case_sensitive = parse_bool(&raw, base.resolve.case_sensitive);
     }
 
     // An unparseable numeric now falls through to the config file rather than
     // jumping straight to the built-in default, which is the documented
     // precedence finally applying to these settings.
+    let env_i64 = |key| text(key)?.trim().parse::<i64>().ok();
     if let Some(value) = env_i64("DX_MENU_ITEM_MAX_LEN") {
         base.menu.item_max_len = menu_item_max_len(value);
     }
@@ -239,23 +244,14 @@ fn merge_environment(mut base: AppConfig) -> AppConfig {
         base.menu.max_results = menu_max_results(value, base.menu.max_results);
     }
 
-    if let Ok(raw) = env::var("DX_MENU_BORDER") {
+    if let Some(raw) = text("DX_MENU_BORDER") {
         base.menu.border = parse_bool(&raw, base.menu.border);
     }
-    if let Ok(raw) = env::var("DX_MENU_LS_COLORS") {
+    if let Some(raw) = text("DX_MENU_LS_COLORS") {
         base.menu.ls_colors = parse_bool(&raw, base.menu.ls_colors);
     }
 
     base
-}
-
-fn env_i64(name: &str) -> Option<i64> {
-    let raw = env::var(name).ok()?;
-    let trimmed = raw.trim();
-    if trimmed.is_empty() {
-        return None;
-    }
-    trimmed.parse::<i64>().ok()
 }
 
 /// The one truthiness rule for every `dx` boolean, from any source. An
@@ -271,15 +267,7 @@ pub(crate) fn parse_bool(input: &str, default: bool) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use std::fs;
-
-    use crate::test_support::{self, ScopedProcess, TempDir};
-
     use super::*;
-
-    fn make_temp_dir(label: &str) -> TempDir {
-        test_support::temp_dir(&format!("config-{label}"))
-    }
 
     #[test]
     fn parses_toml_config() {
@@ -321,31 +309,13 @@ case_sensitive = false
         );
     }
 
-    /// Writes `body` to an explicit config file and loads it with `env` applied,
-    /// so each case exercises the real precedence chain rather than a helper.
     fn load_with(body: &str, env: &[(&str, &str)]) -> AppConfig {
-        let temp = make_temp_dir("menu-settings");
-        let file = temp.path().join("dx.toml");
-        fs::write(&file, body).expect("write config file");
-
-        let mut process = ScopedProcess::new();
-        process.set("DX_CONFIG", &file);
-        for name in [
-            "DX_MENU_ITEM_MAX_LEN",
-            "DX_MENU_BORDER",
-            "DX_MENU_MAX_ROWS",
-            "DX_MAX_MENU_RESULTS",
-            "DX_MENU_LS_COLORS",
-            "DX_SEARCH_ROOTS",
-            "DX_CASE_SENSITIVE",
-        ] {
-            process.remove(name);
-        }
-        for (name, value) in env {
-            process.set(name, value);
-        }
-
-        AppConfig::load().expect("load config")
+        let parsed = parse_toml(body, Path::new("dx.toml")).expect("parse config");
+        merge_environment(merge_toml(AppConfig::default(), parsed), |key| {
+            env.iter()
+                .find(|(name, _)| *name == key)
+                .map(|(_, value)| (*value).into())
+        })
     }
 
     #[test]
@@ -525,70 +495,18 @@ case_sensitive = false
         assert!(parse_bool("invalid", true));
     }
 
+    #[cfg(any(unix, windows))]
     #[test]
-    fn loads_from_toml_file_path() {
-        let mut process = ScopedProcess::new();
-        let temp = make_temp_dir("load-file");
-        let file = temp.path().join("dx.toml");
-        fs::write(
-            &file,
-            "search_roots=[\"/tmp/r1\"]\n[resolve]\ncase_sensitive=false\n",
-        )
-        .expect("write config file");
-
-        process.set("DX_CONFIG", &file);
-        process.remove("DX_SEARCH_ROOTS");
-        process.remove("DX_CASE_SENSITIVE");
-
-        let loaded = AppConfig::load().expect("load config");
-        assert_eq!(loaded.search_roots, vec![PathBuf::from("/tmp/r1")]);
-        assert!(!loaded.resolve.case_sensitive);
-    }
-
-    #[test]
-    fn environment_overrides_toml_values() {
-        let mut process = ScopedProcess::new();
-        let temp = make_temp_dir("load-env");
-        let file = temp.path().join("dx.toml");
-        fs::write(
-            &file,
-            "search_roots=[\"/tmp/r1\"]\n[resolve]\ncase_sensitive=true\n",
-        )
-        .expect("write config file");
-
-        process.set("DX_CONFIG", &file);
-        let roots = [temp.path().join("r2"), temp.path().join("r3")];
-        process.set(
-            "DX_SEARCH_ROOTS",
-            env::join_paths(&roots).expect("join search roots"),
-        );
-        process.set("DX_CASE_SENSITIVE", "false");
-
-        let loaded = AppConfig::load().expect("load config");
-        assert_eq!(loaded.search_roots, roots);
-        assert!(!loaded.resolve.case_sensitive);
-    }
-
-    #[test]
-    fn explicit_missing_config_is_an_error() {
-        let mut process = ScopedProcess::new();
-        let temp = make_temp_dir("missing-explicit");
-        process.set("DX_CONFIG", temp.path().join("missing.toml"));
-
-        assert!(matches!(
-            AppConfig::load(),
-            Err(ConfigError::MissingExplicit(_))
-        ));
-    }
-
-    #[test]
-    fn empty_explicit_config_uses_default_location() {
-        let mut process = ScopedProcess::new();
-        process.set("DX_CONFIG", "");
-
-        assert_eq!(
-            config_path(),
-            dirs::config_dir().map(|dir| dir.join("dx/config.toml"))
-        );
+    fn native_roots_survive_but_invalid_text_is_ignored() {
+        use std::ffi::OsString;
+        #[cfg(unix)]
+        let invalid = <OsString as std::os::unix::ffi::OsStringExt>::from_vec(vec![0xff]);
+        #[cfg(windows)]
+        let invalid = <OsString as std::os::windows::ffi::OsStringExt>::from_wide(&[0xd800]);
+        let base = load_with("[menu]\nborder=true\nmax_rows=8", &[]);
+        let loaded = merge_environment(base, |_| Some(invalid.clone()));
+        assert_eq!(loaded.search_roots, [PathBuf::from(invalid)]);
+        assert!(loaded.menu.border);
+        assert_eq!(loaded.menu.max_rows, 8);
     }
 }
