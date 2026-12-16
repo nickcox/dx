@@ -39,6 +39,8 @@ dx --hook-path stack push [--session ID] -- PATH
 dx --hook-path stack back|forward [--session ID] [--preview] [--target PATH]
 ```
 
+For `cd` only, Bash, Zsh and Fish set `DX_CD_MODE` for the checked `resolve` call. In `logical` mode, dx keeps the spelling of an absolute `PWD` without `..` if it names the process directory. Otherwise dx uses the process directory. In `physical` mode, leading `..` components use the process directory. If `..` follows a directory name, dx checks the literal path through the filesystem instead of removing the name lexically. Ordinary `dx resolve` ignores `DX_CD_MODE`.
+
 - Status 0: read one absolute UTF-8 path. Remove only the final LF. Preserve spaces and other Unicode. Do not split or trim the result.
 - Status 3: unsafe path or invalid UTF-8 input. Stdout is empty. Stop without retrying native resolution, selecting another candidate or changing history. Stack commands check the destination before changing the stack.
 - Status 1: ordinary failure, including no match. Status 2: invalid syntax, unsupported hook commands and help or version requests. These requests leave stdout empty. Never navigate using stdout from a failed command.

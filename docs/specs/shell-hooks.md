@@ -118,7 +118,7 @@ Resolve a jump destination before pushing the origin. Push the destination only 
 
 ## Bare cd
 
-Native `cd` or `Set-Location` handles home navigation. Bash, Zsh and Fish try to record the origin before changing and the destination after success. Stack push errors do not override the native result.
+Native `cd` or `Set-Location` handles home navigation. After a successful change to a different directory, Bash, Zsh and Fish record the origin and then the destination. Stack push errors do not override the native result.
 
 ## Previous location
 
@@ -128,7 +128,7 @@ Native `cd` or `Set-Location` handles home navigation. Bash, Zsh and Fish try to
 
 In Bash, Zsh and Fish, an exact native `cd` match takes precedence over a dx abbreviation. This includes `CDPATH` and, when enabled, Bash’s `cdable_vars` and Zsh’s `CDABLE_VARS`. For a shortened path starting with `../`, resolve the abbreviation from the logical parent by default. For example, if `logical/link` points to `target/sub`, `cd ../proj` searches under `logical`, while `cd -P ../proj` searches under `target` in Bash and Zsh.
 
-If resolution fails or dx is absent, pass the original arguments to native `cd`. Only after a successful change to a different `$PWD`, record the origin and then the destination.
+Bash, Zsh and Fish use `dx --hook-path resolve -- QUERY` for abbreviations. If dx rejects an unsafe path (status 3), return 3 without changing directory or history. On an ordinary miss or when dx is absent, pass the original arguments to native `cd`. Only after a successful change to a different `$PWD`, record the origin and then the destination.
 
 ## Flags
 

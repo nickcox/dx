@@ -97,42 +97,29 @@ __dx_jump_mode() {
   return 0
 }
 
-# Run in a command substitution so the shell can apply its own -L/-P rules
-# to leading parent components without changing directory in the calling shell.
-__dx_resolve_cd() {
-  local __dx_query="$1"
-  shift
-  if [[ "$__dx_query" == ../* ]]; then
-    while [[ "$__dx_query" == ../* ]]; do
-      builtin cd -q "$@" .. >/dev/null || return 1
-      __dx_query="${__dx_query#../}"
-      while [[ "$__dx_query" == /* ]]; do
-        __dx_query="${__dx_query#/}"
-      done
-    done
-    __dx_query="./$__dx_query"
-  fi
-  dx resolve "$__dx_query"
-}
-
 cd() {
-  local __dx_origin="$PWD" __dx_path_arg="" __dx_resolved __dx_arg
+  local __dx_origin="$PWD" __dx_path_arg="" __dx_resolved="" __dx_arg
+  local __dx_mode=logical __dx_status=0
+  [[ -o chaselinks ]] && __dx_mode=physical
   local -a __dx_flags=()
   for __dx_arg in "$@"; do
     case "$__dx_arg" in
-      -L|-P) __dx_flags+=("$__dx_arg") ;;
+      -L) __dx_mode=logical; __dx_flags+=(-L) ;;
+      -P) __dx_mode=physical; __dx_flags+=(-P) ;;
       --) __dx_flags+=(--); break ;;
       *) break ;;
     esac
   done
 
-  # Leave substitutions, stack references and existing paths to Zsh.
+  # Leave substitutions and numeric stack references to Zsh.
   if (( $# == ${#__dx_flags[@]} + 1 )); then
     __dx_path_arg="${argv[-1]}"
   fi
-  if [[ -n "$__dx_path_arg" && "$__dx_path_arg" != -* && "$__dx_path_arg" != +[0-9]* && ! -d "$__dx_path_arg" ]] &&
-     (( $+commands[dx] )) &&
-     __dx_resolved="$(__dx_resolve_cd "$__dx_path_arg" "${__dx_flags[@]}" 2>/dev/null)" && [[ -n "$__dx_resolved" ]]; then
+  if [[ -n "$__dx_path_arg" && "$__dx_path_arg" != -* && "$__dx_path_arg" != +<-> ]] && (( $+commands[dx] )); then
+    __dx_resolved="$(DX_CD_MODE="$__dx_mode" dx --hook-path resolve -- "$__dx_path_arg" 2>/dev/null)" || __dx_status=$?
+    [[ $__dx_status -eq 3 ]] && return 3
+  fi
+  if [[ $__dx_status -eq 0 && -n "$__dx_resolved" ]]; then
     # Native lookup also checks logical paths, CDPATH and CDABLE_VARS.
     if ! builtin cd "$@" 2>/dev/null; then
       builtin cd "${__dx_flags[@]}" "$__dx_resolved" || return $?

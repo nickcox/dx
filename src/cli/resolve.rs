@@ -1,10 +1,10 @@
 //! `dx resolve` — resolves one query and prints the path, plain or as JSON.
 
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
 use serde::Serialize;
 
-use crate::resolve::{ResolveError, ResolveQuery, Resolver};
+use crate::resolve::{ResolveError, ResolveQuery, ResolveResult, Resolver};
 
 use super::{CliError, CommandResult, output};
 
@@ -40,16 +40,60 @@ pub fn run_resolve(
 
     let cwd = std::env::current_dir().map_err(CliError::ResolveCurrentDir)?;
 
-    match resolver.resolve(ResolveQuery {
-        raw: query,
-        cwd: &cwd,
-    }) {
+    let result = if output == super::PathOutput::Hook {
+        resolve_for_hook(resolver, query, &cwd)
+    } else {
+        resolver.resolve(ResolveQuery {
+            raw: query,
+            cwd: &cwd,
+        })
+    };
+    match result {
         Ok(result) => {
             output.validate(&result.path)?;
             emit_success(&result.path, mode)
         }
         Err(error) => emit_error(error, mode),
     }
+}
+
+// Only cd supplies a mode. Other hook callers use the process directory, just
+// like ordinary resolve. Keep the shell spelling after verifying its identity.
+fn resolve_for_hook(
+    resolver: &Resolver,
+    raw: &str,
+    cwd: &Path,
+) -> Result<ResolveResult, ResolveError> {
+    match std::env::var("DX_CD_MODE").as_deref() {
+        Ok("logical") => {
+            if let Some(pwd) = std::env::var_os("PWD").map(PathBuf::from)
+                && pwd.is_absolute()
+                && !pwd.components().any(|c| c == Component::ParentDir)
+                && (pwd == cwd || pwd.canonicalize().is_ok_and(|path| path == cwd))
+            {
+                return resolver.resolve(ResolveQuery { raw, cwd: &pwd });
+            }
+        }
+        Ok("physical") => {
+            // Leading parents are safe from a physical cwd. After a named
+            // component, only the filesystem can decide what `..` means.
+            let mut parts = Path::new(raw).components();
+            if parts.any(|c| matches!(c, Component::Normal(_)))
+                && parts.any(|c| c == Component::ParentDir)
+            {
+                let path = cwd.join(raw);
+                let path = path
+                    .canonicalize()
+                    .map_err(|source| ResolveError::Filesystem { path, source })?;
+                if !path.is_dir() {
+                    return Err(ResolveError::NotFound);
+                }
+                return Ok(ResolveResult { path });
+            }
+        }
+        _ => {}
+    }
+    resolver.resolve(ResolveQuery { raw, cwd })
 }
 
 fn emit_success(path: &Path, mode: ResolveMode) -> CommandResult {

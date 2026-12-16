@@ -155,35 +155,30 @@ if not functions -q __dx_fish_cd
   end
 end
 
-function __dx_cd_with_abbreviation
+function cd
+  set -l __dx_origin "$PWD"
+  set -l __dx_resolved
+  set -l __dx_status 0
   set -l __dx_path_arg
   if test (count $argv) -eq 1
     set __dx_path_arg "$argv[1]"
   else if test (count $argv) -eq 2; and test "$argv[1]" = --
     set __dx_path_arg "$argv[2]"
   end
-  if test -n "$__dx_path_arg"; and not string match -q -- '-*' "$__dx_path_arg"; and not test -d "$__dx_path_arg"; and type -q dx
-    set -l __dx_resolved
-    if string match -q -- '../*' "$__dx_path_arg"
-      # Fish command substitutions share the caller's directory. Change to the
-      # logical parent in a separate process and pass both paths as arguments.
-      set -l parts (string match -r '^((?:\.\./+)+)(.*)$' -- "$__dx_path_arg")
-      set __dx_resolved (/bin/sh -c 'cd -L "$1" && exec dx resolve "./$2"' sh "$PWD/$parts[2]" "$parts[3]" 2>/dev/null)
-    else
-      set __dx_resolved (dx resolve "$__dx_path_arg" 2>/dev/null)
-    end
-    if test $status -eq 0; and test -n "$__dx_resolved"
-      # Native lookup also checks logical paths and CDPATH.
-      __dx_fish_cd $argv 2>/dev/null; and return 0
-      set argv[-1] "$__dx_resolved"
-    end
+  if test -n "$__dx_path_arg"; and not string match -q -- '-*' "$__dx_path_arg"; and type -q dx
+    set __dx_resolved (DX_CD_MODE=logical dx --hook-path resolve -- "$__dx_path_arg" 2>/dev/null)
+    set __dx_status $status
+    test $__dx_status -eq 3; and return 3
   end
-  __dx_fish_cd $argv
-end
-
-function cd
-  set -l __dx_origin "$PWD"
-  __dx_cd_with_abbreviation $argv; or return $status
+  if test $__dx_status -eq 0; and test -n "$__dx_resolved"
+    # Native lookup also checks logical paths and CDPATH.
+    if not __dx_fish_cd $argv 2>/dev/null
+      set argv[-1] "$__dx_resolved"
+      __dx_fish_cd $argv; or return $status
+    end
+  else
+    __dx_fish_cd $argv; or return $status
+  end
   if test "$PWD" != "$__dx_origin"
     __dx_push_pwd "$__dx_origin"
     __dx_push_pwd

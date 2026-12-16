@@ -19,10 +19,18 @@ fn compare(shell: &str, options: &[&str]) {
         "logical/logical",
         "logical/-dir",
         "lookup/proj",
+        "logical/real/deep",
+        "logical/real/projects",
+        "logical/collision-in-logical",
+        "target/coll",
+        "logical/+1foo",
+        "logical/unsafe\nname",
+        "lookup/unsafe",
     ] {
         fs::create_dir_all(root.join(dir)).unwrap();
     }
     symlink(root.join("target/sub"), root.join("logical/link")).unwrap();
+    symlink(root.join("logical/real"), root.join("alias")).unwrap();
     let hook = common::dx().args(["init", shell]).output().unwrap();
     assert!(hook.status.success());
     fs::write(root.join("hook"), hook.stdout).unwrap();
@@ -57,6 +65,21 @@ exec "$REAL_DX" "$@"
         ("logical/link", "-P ../proj", "-P ../projects-other"),
         ("logical/link", "-- ../proj", "-- ../projects"),
         ("logical/link/child", "../../proj", "../../projects"),
+        ("logical/link/child", "..//.//..//proj", "../../projects"),
+        ("alias/deep", "../proj", "../projects"),
+        // Bash and Zsh accept the physical match, but Fish needs the abbreviation.
+        (
+            "logical/link",
+            "../coll",
+            if shell == "fish" {
+                "../collision-in-logical"
+            } else {
+                "../coll"
+            },
+        ),
+        ("logical", "+1f", "+1foo"),
+        ("logical", "-P ./link/../projects", "-P ./link/../projects"),
+        ("logical", "-P ./link/../coll", "-P ./link/../coll"),
         ("logical/link/child", "..//..//proj", "..//..//projects"),
         (
             "logical/link/child",
@@ -94,6 +117,11 @@ exec "$REAL_DX" "$@"
     };
     cases.push(("logical", "proj", "proj", "", cdpath));
     cases.push(("logical", "proje", "projects", "", cdpath));
+    // A checked refusal must not retry the otherwise valid CDPATH match.
+    cases.push(("logical", "unsafe", ".", "", cdpath));
+    if shell == "zsh" {
+        cases.push(("logical", "+1", "+1", "", "setopt autopushd"));
+    }
     if shell == "fish" {
         // Simulate an upgrade from a hook that recorded visits around builtin cd.
         let old = "function cd; __dx_push_pwd; __dx_cd_native $argv; or return $status; __dx_push_pwd; end;";
@@ -146,7 +174,10 @@ exec "$REAL_DX" "$@"
             );
             String::from_utf8(out.stdout).unwrap()
         };
-        let expected = run(false);
+        let mut expected = run(false);
+        if args == "unsafe" {
+            expected = expected.replacen("\n0\n", "\n3\n", 1);
+        }
         let actual = run(true);
         let fields: Vec<_> = expected.lines().collect();
         assert_eq!(fields.len(), 4);
@@ -163,6 +194,44 @@ exec "$REAL_DX" "$@"
         }
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+#[test]
+fn only_checked_cd_uses_a_valid_logical_pwd() {
+    let fixture = tempfile::tempdir_in(env!("CARGO_MANIFEST_DIR")).unwrap();
+    let root = common::canonical(fixture.path());
+    for dir in [
+        "target/sub",
+        "target/projects",
+        "logical/projects",
+        "unrelated",
+    ] {
+        fs::create_dir_all(root.join(dir)).unwrap();
+    }
+    symlink(root.join("target/sub"), root.join("logical/link")).unwrap();
+    for (checked, mode, pwd, expected) in [
+        (true, "logical", "logical/link", "logical/projects"),
+        (true, "logical", "unrelated", "target/projects"),
+        (true, "physical", "logical/link", "target/projects"),
+        (false, "logical", "logical/link", "target/projects"),
+    ] {
+        let mut cmd = common::dx();
+        if checked {
+            cmd.arg("--hook-path");
+        }
+        let out = cmd
+            .current_dir(root.join("target/sub"))
+            .env("PWD", root.join(pwd))
+            .env("DX_CD_MODE", mode)
+            .args(["resolve", "--", "../proj"])
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{out:?}");
+        assert_eq!(
+            String::from_utf8(out.stdout).unwrap(),
+            format!("{}\n", root.join(expected).display())
+        );
+    }
 }
 
 #[test]
