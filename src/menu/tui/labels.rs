@@ -127,9 +127,10 @@ impl<'a> LabelContext<'a> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_support::{TempDir, temp_dir};
     use std::fs;
     use std::os::unix::fs::symlink;
-    use std::path::{Path, PathBuf};
+    use std::path::Path;
 
     use super::super::session::selected_status_path;
 
@@ -153,10 +154,18 @@ mod tests {
         LabelContext::new(cwd, home).plain_label(path, prefer_relative_paths)
     }
 
+    fn label_fixture() -> TempDir {
+        let temp = temp_dir("menu-label");
+        fs::create_dir_all(temp.path().join("project/deep")).unwrap();
+        fs::create_dir_all(temp.path().join("home/code")).unwrap();
+        temp
+    }
+
     #[test]
     fn display_label_relative_under_cwd() {
-        let cwd = Path::new("/Users/nick");
-        let path = Path::new("/Users/nick/Desktop");
+        let temp = label_fixture();
+        let cwd = temp.path();
+        let path = &cwd.join("Desktop");
         assert_eq!(display_label(path, cwd, None, true), "./Desktop");
     }
 
@@ -250,8 +259,9 @@ mod tests {
 
     #[test]
     fn display_label_for_empty_query_uses_bare_cwd_relative_label() {
-        let cwd = Path::new("/Users/nick/project");
-        let path = Path::new("/Users/nick/project/src");
+        let temp = label_fixture();
+        let cwd = &temp.path().join("project");
+        let path = &cwd.join("src");
 
         assert_eq!(
             display_label_for_style(path, cwd, None, QueryStyle::BareRelative),
@@ -261,8 +271,9 @@ mod tests {
 
     #[test]
     fn display_label_for_bare_query_uses_bare_cwd_relative_label() {
-        let cwd = Path::new("/Users/nick/project");
-        let path = Path::new("/Users/nick/project/src");
+        let temp = label_fixture();
+        let cwd = &temp.path().join("project");
+        let path = &cwd.join("src");
 
         assert_eq!(
             display_label_for_style(path, cwd, None, QueryStyle::BareRelative),
@@ -272,8 +283,9 @@ mod tests {
 
     #[test]
     fn display_label_for_dot_query_preserves_dot_prefix() {
-        let cwd = Path::new("/Users/nick/project");
-        let path = Path::new("/Users/nick/project/src");
+        let temp = label_fixture();
+        let cwd = &temp.path().join("project");
+        let path = &cwd.join("src");
 
         assert_eq!(
             display_label_for_style(path, cwd, None, QueryStyle::DotRelative),
@@ -283,8 +295,9 @@ mod tests {
 
     #[test]
     fn display_label_for_parent_query_preserves_parent_prefix() {
-        let cwd = Path::new("/Users/nick/project");
-        let path = Path::new("/Users/nick/sibling");
+        let temp = label_fixture();
+        let cwd = &temp.path().join("project");
+        let path = &temp.path().join("sibling");
 
         assert_eq!(
             display_label_for_style(path, cwd, None, QueryStyle::ParentRelative),
@@ -294,7 +307,8 @@ mod tests {
 
     #[test]
     fn display_label_for_parent_query_keeps_anchor_for_cwd_candidate() {
-        let cwd = Path::new("/Users/nick/project");
+        let temp = label_fixture();
+        let cwd = &temp.path().join("project");
 
         assert_eq!(
             display_label_for_style(cwd, cwd, None, QueryStyle::ParentRelative),
@@ -304,8 +318,9 @@ mod tests {
 
     #[test]
     fn display_label_for_parent_query_normalizes_candidate_parent_components() {
-        let cwd = Path::new("/Users/nick/code/personal/dx");
-        let path = Path::new("/Users/nick/code/personal/dx/../sibling");
+        let temp = label_fixture();
+        let cwd = &temp.path().join("project/deep");
+        let path = &cwd.join("../sibling");
 
         assert_eq!(
             display_label_for_style(path, cwd, None, QueryStyle::ParentRelative),
@@ -315,8 +330,9 @@ mod tests {
 
     #[test]
     fn display_label_for_multi_parent_query_preserves_parent_prefix() {
-        let cwd = Path::new("/Users/nick/project/deep");
-        let path = Path::new("/Users/nick/outer");
+        let temp = label_fixture();
+        let cwd = &temp.path().join("project/deep");
+        let path = &temp.path().join("outer");
 
         assert_eq!(
             display_label_for_style(path, cwd, None, QueryStyle::ParentRelative),
@@ -326,9 +342,10 @@ mod tests {
 
     #[test]
     fn display_label_for_home_query_preserves_home_prefix() {
-        let cwd = Path::new("/tmp");
-        let home = Path::new("/Users/nick");
-        let path = Path::new("/Users/nick/code");
+        let temp = label_fixture();
+        let cwd = &temp.path().join("project");
+        let home = &temp.path().join("home");
+        let path = &home.join("code");
 
         assert_eq!(
             display_label_for_style(path, cwd, Some(home), QueryStyle::HomeRelative),
@@ -338,19 +355,21 @@ mod tests {
 
     #[test]
     fn display_label_for_absolute_query_preserves_absolute_path() {
-        let cwd = Path::new("/tmp");
-        let path = Path::new("/Users/nick/code");
+        let temp = label_fixture();
+        let cwd = &temp.path().join("project");
+        let path = &temp.path().join("home/code");
 
         assert_eq!(
             display_label_for_style(path, cwd, None, QueryStyle::Absolute),
-            "/Users/nick/code"
+            path.to_string_lossy()
         );
     }
 
     #[test]
     fn compact_label_style_preserves_non_filesystem_mode_behavior() {
-        let cwd = Path::new("/Users/nick/project");
-        let path = Path::new("/Users/nick/project/src");
+        let temp = label_fixture();
+        let cwd = &temp.path().join("project");
+        let path = &cwd.join("src");
 
         assert_eq!(
             display_label_for_style(path, cwd, None, QueryStyle::Compact),
@@ -360,70 +379,80 @@ mod tests {
 
     #[test]
     fn display_label_tilde_when_under_home_but_not_cwd() {
-        let cwd = Path::new("/tmp");
-        let home = Path::new("/Users/nick");
-        let path = Path::new("/Users/nick/code/dx");
+        let temp = label_fixture();
+        let cwd = &temp.path().join("project");
+        let home = &temp.path().join("home");
+        let path = &home.join("code/dx");
         assert_eq!(display_label(path, cwd, Some(home), true), "~/code/dx");
     }
 
     #[test]
     fn display_label_absolute_when_outside_home() {
-        let cwd = Path::new("/tmp");
-        let home = Path::new("/Users/nick");
-        let path = Path::new("/opt/homebrew/bin");
+        let temp = label_fixture();
+        let cwd = &temp.path().join("project");
+        let home = &temp.path().join("home");
+        let path = &temp.path().join("bin");
         assert_eq!(
             display_label(path, cwd, Some(home), true),
-            "/opt/homebrew/bin"
+            path.to_string_lossy()
         );
     }
 
     #[test]
     fn display_label_cwd_itself_shows_dot() {
-        let cwd = Path::new("/Users/nick");
-        let path = Path::new("/Users/nick");
-        assert_eq!(display_label(path, cwd, None, true), "./");
+        let temp = label_fixture();
+        let cwd = temp.path();
+        assert_eq!(display_label(cwd, cwd, None, true), "./");
     }
 
     #[test]
     fn display_label_paths_mode_relative_under_cwd_uses_dot_slash() {
-        let cwd = Path::new("/tmp/work");
-        let path = Path::new("/tmp/work/./benches");
+        let temp = label_fixture();
+        let cwd = &temp.path().join("project");
+        let path = &cwd.join("./benches");
         assert_eq!(display_label(path, cwd, None, true), "./benches");
     }
 
     #[test]
     fn display_label_paths_mode_parent_relative_prefix_is_preserved() {
-        let cwd = Path::new("/tmp/work");
-        let path = Path::new("/tmp/work/../sibling");
+        let temp = label_fixture();
+        let cwd = &temp.path().join("project");
+        let path = &cwd.join("../sibling");
         assert_eq!(display_label(path, cwd, None, true), "../sibling");
     }
 
     #[test]
     fn display_label_paths_mode_multi_parent_relative_prefix_is_preserved() {
-        let cwd = Path::new("/tmp/work");
-        let path = Path::new("/tmp/work/../../outer");
+        let temp = label_fixture();
+        let cwd = &temp.path().join("project/deep");
+        let path = &cwd.join("../../outer");
         assert_eq!(display_label(path, cwd, None, true), "../../outer");
     }
 
     #[test]
     fn display_label_explicit_absolute_mode_preserves_absolute_path() {
-        let cwd = Path::new("/tmp/work");
-        let path = Path::new("/tmp/work/./benches");
-        assert_eq!(display_label(path, cwd, None, false), "/tmp/work/./benches");
+        let temp = label_fixture();
+        let cwd = &temp.path().join("project");
+        let path = &cwd.join("./benches");
+        assert_eq!(
+            display_label(path, cwd, None, false),
+            path.to_string_lossy()
+        );
     }
 
     #[test]
     fn status_path_remains_full_when_item_label_is_query_style_relative() {
-        let cwd = Path::new("/Users/nick/project");
-        let path = PathBuf::from("/Users/nick/project/src");
+        let temp = label_fixture();
+        let cwd = &temp.path().join("project");
+        let path = cwd.join("src");
 
         assert_eq!(
             display_label_for_style(&path, cwd, None, QueryStyle::BareRelative),
             "src"
         );
         assert_eq!(
-            selected_status_path(&[path], Some(0)),
-            "/Users/nick/project/src"
+            selected_status_path(std::slice::from_ref(&path), Some(0)),
+            path.to_string_lossy()
         );
     }
 }

@@ -4,7 +4,7 @@
 
 use std::cell::{Cell, RefCell};
 use std::io::Write;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::rc::Rc;
 
 use crate::resolve::CompletionCandidates;
@@ -138,10 +138,10 @@ impl TerminalOps for MockTerminalOps {
     }
 }
 
-pub(super) fn candidates(count: usize) -> CompletionCandidates {
+fn candidates(cwd: &Path, count: usize) -> CompletionCandidates {
     CompletionCandidates {
         paths: (0..count)
-            .map(|index| PathBuf::from(format!("/tmp/candidate-{index}")))
+            .map(|index| cwd.join(format!("candidate-{index}")))
             .collect(),
         has_more: false,
     }
@@ -178,17 +178,33 @@ pub(super) fn select_with_mock(
     candidate_count: usize,
     prompt_row_override: Option<u16>,
 ) -> Option<MenuResult> {
+    let temp = crate::test_support::temp_dir("menu-session");
+    select_with_mock_in(
+        temp.path(),
+        terminal_ops,
+        candidate_count,
+        prompt_row_override,
+    )
+}
+
+pub(super) fn select_with_mock_in(
+    cwd: &Path,
+    terminal_ops: &MockTerminalOps,
+    candidate_count: usize,
+    prompt_row_override: Option<u16>,
+) -> Option<MenuResult> {
     select_with_terminal_ops(
         MenuRequest {
-            candidates: candidates(candidate_count),
+            candidates: candidates(cwd, candidate_count),
             query: "",
             mode: crate::menu::MenuMode::Path,
-            cwd: Path::new("/tmp"),
+            cwd,
             prompt_row: prompt_row_override,
             query_fn: Box::new(|_| panic!("setup failure must not re-query")),
         },
         &test_options(),
         terminal_ops,
+        || Some(cwd.join("home")),
     )
 }
 

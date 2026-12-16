@@ -116,13 +116,14 @@ pub(super) fn selected_status_path(paths: &[PathBuf], selected: Option<usize>) -
 }
 
 pub fn select(request: MenuRequest<'_>, options: &MenuOptions) -> Option<MenuResult> {
-    select_with_terminal_ops(request, options, &CrosstermTerminalOps)
+    select_with_terminal_ops(request, options, &CrosstermTerminalOps, dirs::home_dir)
 }
 
 pub(super) fn select_with_terminal_ops(
     mut request: MenuRequest<'_>,
     options: &MenuOptions,
     terminal_ops: &dyn TerminalOps,
+    home_dir: impl Fn() -> Option<PathBuf>,
 ) -> Option<MenuResult> {
     if request.candidates.paths.is_empty() {
         return Some(MenuResult::Cancelled {
@@ -138,7 +139,7 @@ pub(super) fn select_with_terminal_ops(
 
     let (cols, rows) = terminal_ops.size().ok()?;
 
-    let home = dirs::home_dir();
+    let home = home_dir();
     let initial_label_style = QueryStyle::from_query(request.mode, request.query);
     let mut label_context = LabelContext::new(request.cwd, home.as_deref());
     let initial_labels: Vec<String> = request
@@ -178,6 +179,7 @@ pub(super) fn select_with_terminal_ops(
         options,
         area,
         terminal_ops,
+        home_dir,
         crate::menu::action::TerminalGeometry {
             redraw_row: reservation.prompt_row,
             scroll_rows: reservation.scroll_rows,
@@ -190,6 +192,7 @@ fn run_loop(
     options: &MenuOptions,
     area: Rect,
     terminal_ops: &dyn TerminalOps,
+    home_dir: impl Fn() -> Option<PathBuf>,
     geometry: crate::menu::action::TerminalGeometry,
 ) -> Option<MenuResult> {
     let MenuRequest {
@@ -221,7 +224,7 @@ fn run_loop(
         list_state.select(Some(0));
     }
 
-    let home = dirs::home_dir();
+    let home = home_dir();
     let mut label_context = LabelContext::new(cwd, home.as_deref());
     let mut previous_height = area.height;
 
@@ -520,9 +523,10 @@ mod tests {
 
     #[test]
     fn single_candidate_selection_does_not_require_terminal_setup() {
-        let only_path = PathBuf::from("/tmp/candidate-0");
+        let temp = crate::test_support::temp_dir("menu-single");
+        let only_path = temp.path().join("candidate-0");
         let terminal_ops = MockTerminalOps::new();
-        let result = select_with_mock(&terminal_ops, 1, None);
+        let result = select_with_mock_in(temp.path(), &terminal_ops, 1, None);
 
         assert!(matches!(
             result,
@@ -540,10 +544,11 @@ mod tests {
 
     #[test]
     fn selected_status_path_uses_resolved_path_not_compact_label() {
-        let paths = vec![PathBuf::from("/Users/nick/code/personal/dx/src")];
+        let temp = crate::test_support::temp_dir("menu-status");
+        let paths = [temp.path().join("project/src")];
         assert_eq!(
             selected_status_path(&paths, Some(0)),
-            "/Users/nick/code/personal/dx/src"
+            paths[0].display().to_string()
         );
     }
 
