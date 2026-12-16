@@ -88,7 +88,7 @@ pub fn read_session(dir: &Path, session_id: &str) -> Result<SessionStack, Storag
 
 /// Sweeps at most once per process and once per [`CLEANUP_INTERVAL`] across
 /// them; `dx stack push` runs on every prompt.
-fn maybe_cleanup_stale(dir: &Path) {
+fn maybe_cleanup_stale(dir: &Path, target: &Path) {
     static SWEPT: AtomicBool = AtomicBool::new(false);
     if SWEPT.swap(true, Ordering::Relaxed) {
         return;
@@ -96,7 +96,7 @@ fn maybe_cleanup_stale(dir: &Path) {
     if !cleanup_is_due(dir) {
         return;
     }
-    cleanup_stale(dir, DEFAULT_STALE_TTL);
+    cleanup_except(dir, DEFAULT_STALE_TTL, Some(target));
 }
 
 /// Touches the marker before sweeping so concurrent shells do not all sweep.
@@ -168,7 +168,7 @@ fn begin_write(dir: &Path, target: &Path) -> Result<common::lock::Guard, Storage
         source,
     })?;
     // Cleanup takes one lock at a time, before this writer owns any lock.
-    maybe_cleanup_stale(dir);
+    maybe_cleanup_stale(dir, target);
     lock_session(target, Duration::from_secs(2)).map_err(|source| StorageError::LockSession {
         path: target.display().to_string(),
         source,
@@ -184,27 +184,34 @@ pub(crate) fn update_session<T, E: From<StorageError>>(
     let _guard = begin_write(dir, &target)?;
     let mut stack = read_session(dir, session_id)?;
     let result = change(&mut stack)?;
+    validate_snapshot(&target, &stack)?;
     replace_session(&target, &stack)?;
     Ok(result)
 }
 
+/// Validate before touching storage, then replace the entire snapshot under lock.
+/// A separate `read_session` call is not part of this operation.
 pub fn write_session(
     dir: &Path,
     session_id: &str,
     stack: &SessionStack,
 ) -> Result<(), StorageError> {
     let target = session_file_path(dir, session_id)?;
+    validate_snapshot(&target, stack)?;
     let _guard = begin_write(dir, &target)?;
     replace_session(&target, stack)
 }
 
-fn replace_session(target: &Path, stack: &SessionStack) -> Result<(), StorageError> {
+fn validate_snapshot(target: &Path, stack: &SessionStack) -> Result<(), StorageError> {
     stack
         .validate()
         .map_err(|source| StorageError::InvalidSession {
             path: target.display().to_string(),
             source,
-        })?;
+        })
+}
+
+fn replace_session(target: &Path, stack: &SessionStack) -> Result<(), StorageError> {
     check_optional_file(target).map_err(|source| StorageError::WriteSession {
         path: target.display().to_string(),
         source,
@@ -229,6 +236,10 @@ fn replace_session(target: &Path, stack: &SessionStack) -> Result<(), StorageErr
 }
 
 pub fn cleanup_stale(dir: &Path, ttl: Duration) {
+    cleanup_except(dir, ttl, None);
+}
+
+fn cleanup_except(dir: &Path, ttl: Duration, target: Option<&Path>) {
     if directory::check(dir, false).is_err() {
         return;
     }
@@ -239,6 +250,15 @@ pub fn cleanup_stale(dir: &Path, ttl: Duration) {
 
     let now = SystemTime::now();
     for path in stale_session_paths(entries, now, ttl) {
+        // The shell may have just previewed this history. Session names are
+        // ASCII and may refer to the same file despite different casing.
+        if target.is_some_and(|target| {
+            path.file_name()
+                .unwrap()
+                .eq_ignore_ascii_case(target.file_name().unwrap())
+        }) {
+            continue;
+        }
         remove_if_stale(&path, ttl);
     }
 }
@@ -511,6 +531,8 @@ mod tests {
         let mut next = SessionStack::default();
         next.push(dir.path().join("next")).expect("push next cwd");
 
+        // Keep marker replacement from consuming the injected failure.
+        fs::write(dir.path().join(CLEANUP_MARKER), b"").unwrap();
         let err = crate::common::with_replace_failure_injection_for_tests(|| {
             write_session(dir.path(), session_id, &next)
         })
@@ -519,5 +541,7 @@ mod tests {
 
         let raw = fs::read_to_string(&file).expect("read persisted target after failure");
         assert_eq!(raw, original);
+        write_session(dir.path(), session_id, &next).expect("failed writer released the lock");
+        assert_eq!(read_session(dir.path(), session_id).unwrap(), next);
     }
 }

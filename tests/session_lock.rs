@@ -113,10 +113,129 @@ fn busy_session_skips_cleanup_times_out_then_recovers() {
 #[test]
 fn list_and_preview_create_nothing() {
     let temp = common::temp_dir("no-write");
-    for args in [&["--list"][..], &["back", "--preview"]] {
-        stack(temp.path(), "a").args(args).output().unwrap();
-        assert!(!temp.path().join("dx-sessions").exists());
+    let root = temp.path();
+    let list = stack(root, "a")
+        .args(["--list", "--json"])
+        .output()
+        .unwrap();
+    assert!(list.status.success());
+    assert_eq!(list.stdout, b"[]\n");
+    let preview = stack(root, "a")
+        .args(["back", "--preview"])
+        .output()
+        .unwrap();
+    assert!(!preview.status.success());
+    assert!(preview.stdout.is_empty());
+    assert!(String::from_utf8_lossy(&preview.stderr).contains("nothing to undo"));
+    assert!(!root.join("dx-sessions").exists());
+}
+
+fn expired(root: &Path, id: &str) -> PathBuf {
+    let mut state = SessionStack::default();
+    state.push(root.join("first")).unwrap();
+    state.push(root.join("second")).unwrap();
+    common::write_session(root, id, &state);
+    let file = root.join(format!("dx-sessions/{id}.json"));
+    fs::File::options()
+        .write(true)
+        .open(&file)
+        .unwrap()
+        .set_modified(std::time::SystemTime::now() - Duration::from_secs(8 * 86400))
+        .unwrap();
+    file
+}
+
+fn assert_reads(root: &Path) {
+    for args in [
+        &["stack", "--list", "--direction", "back"][..],
+        &["complete", "stack", "--direction", "back"],
+        &["--hook-path", "stack", "back", "--preview"],
+    ] {
+        let out = common::dx()
+            .env("XDG_RUNTIME_DIR", root)
+            .env("DX_SESSION", "a")
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{out:?}");
+        assert_eq!(
+            out.stdout,
+            format!("{}\n", root.join("first").display()).as_bytes()
+        );
     }
+}
+
+#[test]
+fn expired_reads_work_without_creating_files_or_waiting_for_a_writer() {
+    let temp = common::temp_dir("expired-reads");
+    let root = temp.path();
+    let file = expired(root, "a");
+    let before = fs::read(&file).unwrap();
+    let dir = file.parent().unwrap();
+    assert_reads(root);
+    assert_eq!(dir.read_dir().unwrap().count(), 1);
+    let guard = lock::acquire_private(&dir.join(".session-61.lock"), Duration::ZERO).unwrap();
+    assert_reads(root);
+    assert_eq!(dir.read_dir().unwrap().count(), 2);
+    assert_eq!(fs::read(&file).unwrap(), before);
+    drop(guard);
+    storage::cleanup_stale(dir, storage::DEFAULT_STALE_TTL);
+    assert!(!file.exists());
+}
+
+#[test]
+fn checked_apply_keeps_previewed_expired_history_but_sweeps_other_sessions() {
+    let temp = common::temp_dir("expired-apply");
+    let root = temp.path();
+    let file = expired(root, "A");
+    let other = expired(root, "b");
+    let id = if root.join("dx-sessions/a.json").exists() {
+        "a"
+    } else {
+        "A"
+    };
+    let target = root.join("first");
+    for preview in [true, false] {
+        let mut cmd = common::dx();
+        cmd.env("XDG_RUNTIME_DIR", root)
+            .env("DX_SESSION", id)
+            .args(["--hook-path", "stack", "back", "--target"])
+            .arg(&target);
+        if preview {
+            cmd.arg("--preview");
+        }
+        let out = cmd.output().unwrap();
+        assert!(out.status.success(), "{out:?}");
+        assert_eq!(out.stdout, format!("{}\n", target.display()).as_bytes());
+        assert_eq!(other.exists(), preview);
+    }
+    let state: SessionStack = serde_json::from_slice(&fs::read(file).unwrap()).unwrap();
+    assert_eq!(state.cwd, Some(target));
+    assert_eq!(state.redo, [root.join("second")]);
+}
+
+#[test]
+fn invalid_snapshot_has_no_storage_side_effects() {
+    let temp = common::temp_dir("invalid-write");
+    let root = temp.path();
+    let dir = root.join("dx-sessions");
+    let invalid = SessionStack {
+        cwd: Some("relative".into()),
+        ..Default::default()
+    };
+    let reject = || {
+        assert!(matches!(
+            storage::write_session(&dir, "a", &invalid),
+            Err(storage::StorageError::InvalidSession { .. })
+        ))
+    };
+    reject();
+    assert!(!dir.exists());
+    let file = expired(root, "a");
+    let before = fs::read(&file).unwrap();
+    reject();
+    assert_eq!(fs::read(file).unwrap(), before);
+    assert_eq!(dir.read_dir().unwrap().count(), 1);
 }
 
 #[cfg(unix)]

@@ -20,4 +20,4 @@ Each direction starts with its nearest entry. Print one absolute path per line, 
 
 ## Effect on history
 
-Listing does not save changes to the stack. Creating the storage directory and cleaning up expired sessions are still possible.
+Listing, completion and previews do not create directories, lock files or cleanup markers. They read existing history even if it is more than seven days old or a writer holds the lock. They do not run cleanup.

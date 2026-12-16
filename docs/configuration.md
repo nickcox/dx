@@ -158,8 +158,9 @@ Most users should let generated hooks manage session identity.
 
 ### Session file lifecycle
 
-Session writes can remove history last modified more than seven days ago.
-Cleanup skips busy sessions. A marker normally limits scans to once an hour.
+A session write can remove other sessions' history last modified more than
+seven days ago. Cleanup skips busy sessions and the session being updated.
+A marker normally limits scans to once an hour.
 Reads and previews do not run cleanup.
 
 Existing session JSON needs no conversion. Upgrade all writers together and

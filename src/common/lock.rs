@@ -39,13 +39,17 @@ fn acquire_with(mut options: OpenOptions, path: &Path, timeout: Duration) -> io:
             Err(e) => return Err(e),
         }
         let remaining = timeout.saturating_sub(start.elapsed());
-        if remaining.is_zero() {
+        if !remaining.is_zero() {
+            std::thread::sleep(remaining.min(Duration::from_millis(10)));
+        }
+        // A suspended writer may resume long after its requested sleep.
+        // Only the initial attempt is unconditional, even with zero timeout.
+        if start.elapsed() >= timeout {
             return Err(io::Error::new(
                 io::ErrorKind::TimedOut,
                 "timed out waiting for another writer",
             ));
         }
-        std::thread::sleep(remaining.min(Duration::from_millis(10)));
     }
 }
 
