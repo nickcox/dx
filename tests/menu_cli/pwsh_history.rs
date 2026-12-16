@@ -4,7 +4,7 @@ fn history_case(script: &str) {
     if !pwsh_available() {
         return;
     }
-    let temp = common::temp_dir("pwsh-history");
+    let temp = common::path_temp_dir("pwsh-history");
     let setup = r#"
 Invoke-Expression (dx init pwsh --command-not-found | Out-String)
 $root = $PWD.Path

@@ -17,7 +17,7 @@ fn direct_child_beats_fallback_root_match() {
     let output = common::dx()
         .arg("resolve")
         .arg("src")
-        .env("DX_SEARCH_ROOTS", root.display().to_string())
+        .env("DX_SEARCH_ROOTS", "root")
         .current_dir(cwd.path())
         .output()
         .expect("run dx");
@@ -37,7 +37,7 @@ fn step_up_alias_wins_over_search_root_name() {
     let output = common::dx()
         .arg("resolve")
         .arg("...")
-        .env("DX_SEARCH_ROOTS", root.display().to_string())
+        .env("DX_SEARCH_ROOTS", "../../../root")
         .current_dir(&cwd)
         .output()
         .expect("run dx");
@@ -59,7 +59,7 @@ fn ambiguous_default_mode_fails_with_stderr_diagnostic() {
     let output = common::dx()
         .arg("resolve")
         .arg("pro/al")
-        .env("DX_SEARCH_ROOTS", root.display().to_string())
+        .env("DX_SEARCH_ROOTS", "root")
         .current_dir(cwd.path())
         .output()
         .expect("run dx");
@@ -80,7 +80,7 @@ fn ambiguous_json_mode_returns_candidates_and_non_zero_exit() {
         .arg("resolve")
         .arg("--json")
         .arg("pro/al")
-        .env("DX_SEARCH_ROOTS", root.display().to_string())
+        .env("DX_SEARCH_ROOTS", "root")
         .current_dir(cwd.path())
         .output()
         .expect("run dx");

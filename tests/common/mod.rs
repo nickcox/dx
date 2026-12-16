@@ -6,6 +6,20 @@ use std::process::Command;
 pub use tempfile::TempDir;
 
 pub fn temp_dir(label: &str) -> TempDir {
+    temp_dir_in(label, &std::env::temp_dir())
+}
+
+/// Unix PATH cannot represent a directory containing a colon.
+pub fn path_temp_dir(label: &str) -> TempDir {
+    let tmp = std::env::temp_dir();
+    if tmp.is_absolute() && std::env::join_paths([&tmp]).is_ok() {
+        temp_dir_in(label, &tmp)
+    } else {
+        temp_dir_in(label, dx_bin().parent().unwrap())
+    }
+}
+
+fn temp_dir_in(label: &str, parent: &Path) -> TempDir {
     let mut builder = tempfile::Builder::new();
     #[cfg(unix)]
     {
@@ -14,7 +28,7 @@ pub fn temp_dir(label: &str) -> TempDir {
     }
     builder
         .prefix(&format!("dx-it-{label}-"))
-        .tempdir()
+        .tempdir_in(parent)
         .expect("create temporary directory")
 }
 
@@ -36,7 +50,6 @@ fn fixture_command(program: impl AsRef<std::ffi::OsStr>) -> Command {
             let dir = temp_dir("child");
             std::fs::write(dir.path().join("config.toml"), "").unwrap();
             std::fs::create_dir(dir.path().join("cwd")).unwrap();
-            std::fs::create_dir(dir.path().join("bin")).unwrap();
             dir
         };
     }
@@ -56,10 +69,6 @@ fn fixture_command(program: impl AsRef<std::ffi::OsStr>) -> Command {
         let root = dir.path();
         child
             .current_dir(root.join("cwd"))
-            .env(
-                "PATH",
-                std::env::join_paths([root.join("bin")]).expect("fixture PATH"),
-            )
             .env_remove("CDPATH")
             .env("HOME", root)
             .env("USERPROFILE", root)
@@ -75,7 +84,17 @@ fn fixture_command(program: impl AsRef<std::ffi::OsStr>) -> Command {
 }
 
 pub fn dx() -> Command {
-    fixture_command(dx_bin())
+    thread_local! {
+        static BIN: TempDir = path_temp_dir("bin");
+    }
+    let mut child = fixture_command(dx_bin());
+    BIN.with(|bin| {
+        child.env(
+            "PATH",
+            std::env::join_paths([bin.path()]).expect("fixture PATH"),
+        );
+    });
+    child
 }
 
 pub fn assert_same_path(actual: impl AsRef<Path>, expected: impl AsRef<Path>) {

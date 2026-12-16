@@ -49,7 +49,7 @@ fn run_shell(shell: &str, script: &str, cwd: &Path) -> Output {
 
 #[test]
 fn bash_preserves_existing_handler_and_does_not_record_unknown_commands() {
-    let temp = common::temp_dir("bash-unknown-command");
+    let temp = common::path_temp_dir("bash-unknown-command");
     write_generated_hook(temp.path(), "bash");
     // Use actual Bash command lookup. Calling the handler directly would run
     // in the parent shell and hide the separate execution environment.
@@ -180,10 +180,8 @@ fn fish_generated_hook_command_not_found_resolves_delimiter_shortened_command_on
 
     assert!(output.status.success());
     let stdout = String::from_utf8_lossy(&output.stdout);
-    let mut parts = stdout.trim().splitn(3, ':');
-    let status = parts.next().expect("status part");
-    let pwd = parts.next().expect("pwd part");
-    let calls = parts.next().expect("calls part");
+    let (status, rest) = stdout.trim().split_once(':').expect("status part");
+    let (pwd, calls) = rest.rsplit_once(':').expect("pwd and calls parts");
     assert_eq!(status, "0");
     assert_eq!(calls, "1");
 

@@ -13,7 +13,7 @@ fn run(root: &Path, args: &[&str], stdout: Stdio, status: i32) -> std::process::
         .env("DX_BOOKMARKS_FILE", root.join("bookmarks.toml"))
         .env("XDG_RUNTIME_DIR", root)
         .env("DX_SESSION", "test")
-        .env("DX_SEARCH_ROOTS", root.join("search"))
+        .env("DX_SEARCH_ROOTS", "search")
         .args(args)
         .stdin(Stdio::null())
         .stdout(stdout)
