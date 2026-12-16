@@ -25,8 +25,16 @@ handler changed directory successfully. Use explicit `cd` when checking status.
 
 A failed `dx resolve` does not mean the shell will reject the original input.
 On a resolution miss, the `cd` wrappers can still try native navigation with the
-original arguments. Bash, Zsh and Fish stop without retrying if
-`dx --hook-path resolve` returns status 3 (unsafe path).
+original arguments. All four shells stop without retrying if
+`dx --hook-path resolve` returns status 3 (unsafe path). PowerShell reports
+`UnsafeHookPath` for `cd` in this case.
+
+Bash, Zsh and Fish use the checked interface only for `cd` resolution.
+PowerShell also checks unknown-command resolution, jumps and stack operations.
+It decodes paths as UTF-8 regardless of the console encoding. See the
+[PowerShell setup notes](../docs/shell-setup.md) for `up` error redirection
+and behaviour in restricted hosts.
+
 PowerShell keeps native parameter binding and wildcard handling for original
 input but treats a resolved destination as a literal path. See the
 [PowerShell binding rules](../docs/specs/shell-hooks.md#powershell-location-binding).

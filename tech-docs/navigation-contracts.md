@@ -27,8 +27,10 @@ must agree across shells:
 ## Internal single-path interface
 
 The CLI also accepts `--hook-path` immediately after `dx`. This is not a public
-scripting option. The generated wrappers use ordinary CLI calls, so do not
-assume their output or fallback rules follow this interface.
+scripting option. Bash, Zsh and Fish use it only for `cd` resolution.
+PowerShell uses it for `cd`, unknown-command resolution, `up`, recent and
+frequent directory jumps, and history recording and traversal. Interactive
+completion still requests lists through ordinary CLI calls.
 
 ```text
 dx --hook-path resolve -- QUERY
@@ -43,7 +45,7 @@ For `cd` only, Bash, Zsh and Fish set `DX_CD_MODE` for the checked `resolve` cal
 
 - Status 0: read one absolute UTF-8 path. Remove only the final LF. Preserve spaces and other Unicode. Do not split or trim the result.
 - Status 3: unsafe path or invalid UTF-8 input. Stdout is empty. Stop without retrying native resolution, selecting another candidate or changing history. Stack commands check the destination before changing the stack.
-- Status 1: ordinary failure, including no match. Status 2: invalid syntax, unsupported hook commands and help or version requests. These requests leave stdout empty. Never navigate using stdout from a failed command.
+- Status 1: ordinary failure, including no match. Status 2: invalid syntax, unsupported hook commands and help or version requests. A write or flush failure can leave partial output and return status 1 after a stack change was saved. Never navigate using stdout from a failed command.
 
 Recent and frecent jumps request the first match, not a list. Do not pass `--limit`, `--json` or `--list`. Both frecent modes trim the query and pass it as one argument if non-empty. Jumps use `zoxide query --`, so a leading hyphen is literal. Ordinary completion uses `zoxide query --list` without the delimiter, so zoxide can interpret that query as an option. Only one trailing LF is removed. CR, LF or NUL anywhere in the remaining path is unsafe. dx cannot detect paths omitted or altered by zoxide before it writes the record.
 
