@@ -1,31 +1,54 @@
 # dx
 
-`dx resolve pr/dx` prints a matching directory such as `projects/dx` without
-changing your shell. Load the Bash, Zsh, Fish or PowerShell integration to
-jump there with `cd pr/dx`, use directory history and complete paths.
-Try the [Quickstart](./docs/quickstart.md) or see [Scripting](./docs/scripting.md)
-for output formats and exit codes.
+`dx` adds path shortening and completion to `cd` in Bash, Zsh, Fish and
+PowerShell. You can abbreviate each directory name separately.
 
-Read the [changelog](./CHANGELOG.md) before upgrading,
-particularly if you share history or script `dx stack`.
+```text
+projects/
+├── dashboard/
+├── design-system/
+└── devtools/
+```
+
+`cd pr/da` takes you to `projects/dashboard` and `cd pr/d-s` to
+`projects/design-system`. `cd pr/d` is ambiguous, but completion offers
+all three directories.
+
+With the optional [inline menu](./docs/menu.md), type `cd pr/d` and press
+Tab. Type `-s` to narrow the list to `design-system`. Press Enter to
+insert the path and Enter again to run the command.
+
+[Quickstart](./docs/quickstart.md) · [Install](#install) · [Set up your shell](#set-up-your-shell)
 
 <p align="center">
   <img src="docs/assets/menu-demo.gif" width="900" alt="dx interactive menu filtering and selecting a directory">
 </p>
 
-## Highlights
+## Navigation
 
-- Jump through abbreviated directory names: `cd pr/dx`
-- Match word boundaries and gaps: `cd cd-e`, `cd P..Shell`
-- Reach the same names from anywhere by naming search roots
-- Move to an ancestor: `up`, `up 3`, or `up project`
-- Undo and redo directory changes: `back` / `cd-` and `forward` / `cd+`
-- Jump to recent or frecent directories: `cdr` and `z` / `cdf`
-- Save named directory bookmarks, completed by name prefix
-- In Fish and PowerShell, enable `--command-not-found` to type `pr/dx` without `cd`
-- Opt into an inline, keyboard-driven completion menu
+| Command | Behaviour |
+|---|---|
+| `cd P..Shell` | Match a gap in a name, e.g. `PowerShell` |
+| `up 3`, `up project` | Move up three levels or to the nearest matching ancestor |
+| `back` (`cd-`), `forward` (`cd+`) | Undo or redo directory changes |
+| `cdr` | Revisit a recent directory in this session |
+| `z`, `cdf` | Jump to the first match from zoxide, if installed |
+
+Completion for `up` lists ancestors. For `back` and `forward`, it lists
+entries from your directory history.
+
+Set [search roots](./docs/navigation.md#search-roots) to reach directories
+from anywhere, or save [bookmarks](./docs/navigation.md#bookmarks) and
+complete them by name.
+
+For scripts, `dx resolve pr/da` prints the path to `projects/dashboard`
+without changing directory. See [Scripting](./docs/scripting.md) for output
+formats and exit codes.
 
 ## Install
+
+Read the [changelog](./CHANGELOG.md) before upgrading,
+particularly if you share history or script `dx stack`.
 
 ### Homebrew
 
@@ -51,19 +74,8 @@ nix profile install .#dx
 
 ### Direct download
 
-Download one file from [Releases](https://github.com/nickcox/dx/releases):
-
-| Platform | x86_64 (Intel or AMD) | ARM64 |
-|---|---|---|
-| Linux | `dx-linux-x86_64` | `dx-linux-arm64` |
-| macOS | `dx-macos-x86_64` | `dx-macos-arm64` (Apple silicon) |
-| Windows | `dx-windows-x86_64.exe` | Not provided |
-
-Rename the download to `dx` and run `chmod +x ./dx` on Linux or macOS.
-On Windows rename it to `dx.exe`. Move it to a directory on your user
-`PATH`, such as `~/.local/bin` or `%USERPROFILE%\bin` respectively.
-Create the directory and add it to `PATH` if needed. Check for an existing
-`dx` before renaming or moving the file.
+Download the binary for your platform from [Releases](https://github.com/nickcox/dx/releases)
+and put it on your `PATH` as `dx` (`dx.exe` on Windows).
 
 ### Cargo
 
@@ -72,9 +84,12 @@ from this checkout. The executable is `dx`; put Cargo's bin directory on `PATH`.
 
 ## Set Up Your Shell
 
-Open a new shell and run `dx --help` first. For [CLI use](./docs/scripting.md)
-you can stop here. For interactive navigation, add only your shell's block
-to its profile:
+Run `dx --help` in a new shell. For interactive navigation and completion,
+add the block for your shell to its profile.
+
+On Unix, add `--menu` to the `dx init` command (e.g. `dx init zsh --menu`)
+for the inline menu shown above. In PowerShell on Windows or Unix, use
+`dx init pwsh --native-menu` for [PowerShell's own menu](./docs/menu.md).
 
 ```bash
 # Bash (~/.bashrc)
@@ -98,10 +113,8 @@ Invoke-Expression ((& dx init pwsh | Out-String))
 ```
 
 Restart the shell and try the [Quickstart practice tree](./docs/quickstart.md#3-try-abbreviated-paths).
-For an interactive menu on Windows, use [PowerShell's native menu](./docs/menu.md).
-
-See [Shell Setup](./docs/shell-setup.md) for menu mode, command-not-found
-integration, and verification steps.
+In Fish and PowerShell, enable [`--command-not-found`](./docs/shell-setup.md#command-not-found-integration)
+to type `pr/dx` without `cd`.
 
 ## Documentation
 
@@ -113,16 +126,7 @@ integration, and verification steps.
 - [Scripting](./docs/scripting.md)
 - [Behaviour reference](./docs/specs/README.md)
 - [Troubleshooting](./docs/troubleshooting.md)
-
-## Developer verification
-
-On macOS or Linux, put stable Rust (including Cargo, rustfmt and Clippy), Bash, Zsh, Fish and PowerShell (`pwsh`) on `PATH`. From the repository root, run this in PowerShell or a Unix shell:
-
-```sh
-bash scripts/verify.sh
-```
-
-This runs the same formatting, Clippy, Rust test, build and four Unix shell smoke checks as CI. It stops on the first failure, including a missing shell. CI also tests on Windows, checks the Nix flake and packages, and lints and parses the generated hooks and checked-in goldens.
+- [Developer verification](./CONTRIBUTING.md)
 
 ## License
 
