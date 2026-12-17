@@ -87,9 +87,14 @@ from this checkout. The executable is `dx`; put Cargo's bin directory on `PATH`.
 Run `dx --help` in a new shell. For interactive navigation and completion,
 add the block for your shell to its profile.
 
-On Unix, add `--menu` to the `dx init` command (e.g. `dx init zsh --menu`)
-for the inline menu shown above. In PowerShell on Windows or Unix, use
-`dx init pwsh --native-menu` for [PowerShell's own menu](./docs/menu.md).
+To enable an [interactive completion menu](./docs/menu.md), add one of
+these flags to `dx init`:
+
+- `--menu` – Use the inline, filterable menu shown above. Available in all
+  supported shells on Unix.
+- `--native-menu` – Use PowerShell's built-in PSReadLine completion menu,
+  preserving your existing key bindings. Available in PowerShell on Windows
+  and Unix.
 
 ```bash
 # Bash (~/.bashrc)
